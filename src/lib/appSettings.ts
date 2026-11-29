@@ -113,10 +113,29 @@ export function setAppSettingsCache(s: AppSettings) {
   listeners.forEach((l) => l(s))
 }
 
+// A page left open for hours (Windows app in the tray, a shop's counter tab) picks up the admin's new
+// settings (login / landing design, announcement ...) when it comes back to the front, at most once a minute.
+let lastLoad = 0
+let refreshHooked = false
+function hookRefresh() {
+  if (refreshHooked || typeof window === 'undefined') return
+  refreshHooked = true
+  const again = () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastLoad < 60000) return
+    lastLoad = Date.now()
+    void loadAppSettings(true)
+  }
+  document.addEventListener('visibilitychange', again)
+  window.addEventListener('focus', again)
+  window.setInterval(again, 10 * 60000)
+}
+
 export function useAppSettings(): AppSettings {
   const [s, setS] = useState<AppSettings>(cache || DEFAULT_SETTINGS)
   useEffect(() => {
     listeners.add(setS)
+    hookRefresh()
+    if (!lastLoad) lastLoad = Date.now()
     loadAppSettings().then(setS)
     return () => { listeners.delete(setS) }
   }, [])
