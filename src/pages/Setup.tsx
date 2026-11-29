@@ -13,7 +13,7 @@ function slugify(s: string) {
 
 export default function Setup() {
   const { session, loading } = useSession()
-  const { t, te } = useI18n()
+  const { t, te, lang } = useI18n()
   const nav = useNavigate()
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -54,7 +54,7 @@ export default function Setup() {
             const d = String(session.user.phone || '').replace(/[^\d]/g, '')
             if (d.length === 12 && d.startsWith('91')) setPhone((p) => p || d.slice(2))
             // New owner: one welcome mail from our Gmail (the server sends it only once, only after email is confirmed).
-            void supabase.functions.invoke('send-welcome', { body: {} }).catch(() => undefined)
+            void supabase.functions.invoke('send-welcome', { body: { lang } }).catch(() => undefined)
           }
         }, () => setChecking(false))
       }

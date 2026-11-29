@@ -9,7 +9,8 @@
 // Deployed with --no-verify-jwt; every request is checked with the Standard Webhooks signature instead.
 
 import type { MailIcon } from '../_shared/gmail.ts'
-import { button, codeBox, fallbackLink, layout, note, para, sendMail } from '../_shared/gmail.ts'
+import type { MailLang } from '../_shared/gmail.ts'
+import { button, codeBox, fallbackLink, hello, layout, mailLang, note, para, sendMail } from '../_shared/gmail.ts'
 import { logOps } from '../_shared/ops.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || ''
@@ -56,47 +57,86 @@ async function verify(req: Request, body: string): Promise<void> {
 }
 
 /* ---------------- Email content ---------------- */
+// One language per mail: English or Hindi, from the account's app language (user_metadata.mail_lang).
 
-type Copy = { subject: string; icon: MailIcon; title: string; subtitle: string; line: string; lineHi: string; button: string; codeLabel: string; preheader: string; safety: string }
+type Copy = { subject: string; icon: MailIcon; title: string; line: string; button: string; codeLabel: string; preheader: string; safety: string; expires: string }
 
-const SAFETY = 'Ye aapne nahi maanga tha? To is mail ko ignore kar dein, aapka account safe hai. / If this was not you, ignore this email.'
-
-const COPY: Record<string, Copy> = {
-  signup: {
-    subject: 'Your PrintQR code', icon: 'mail', title: 'Confirm your email', subtitle: 'अपना ईमेल कन्फ़र्म करें',
-    line: 'Bas ek step aur! Ye code PrintQR mein daalein ya neeche button dabayein, aapka shop account ready ho jayega.',
-    lineHi: 'नीचे दिया कोड PrintQR में डालें या बटन दबाएँ।',
-    button: 'Confirm email', codeLabel: 'Your code · आपका कोड', preheader: 'Your PrintQR signup code is inside', safety: SAFETY
+const COPY: Record<MailLang, Record<string, Copy>> = {
+  en: {
+    signup: {
+      subject: 'Your PrintQR code', icon: 'mail', title: 'Confirm your email',
+      line: 'One last step. Enter this code in PrintQR, or tap the button below, and your shop account is ready.',
+      button: 'Confirm email', codeLabel: 'Your code', preheader: 'Your PrintQR signup code',
+      safety: 'Didn’t sign up for PrintQR? You can ignore this email. Nothing will happen to your account.', expires: 'The code works for a short time only.'
+    },
+    recovery: {
+      subject: 'Reset your PrintQR password', icon: 'key', title: 'Reset your password',
+      line: 'Forgot your password? No problem. Tap the button below to set a new one.',
+      button: 'Set new password', codeLabel: 'Code', preheader: 'Set a new PrintQR password',
+      safety: 'Didn’t ask for this? Ignore this email. Your password stays the same.', expires: 'This link works for a short time only.'
+    },
+    magiclink: {
+      subject: 'Your PrintQR login link', icon: 'magic', title: 'Log in to PrintQR',
+      line: 'Log in with one tap. No password needed.',
+      button: 'Log in', codeLabel: 'Code', preheader: 'Your one-tap login link',
+      safety: 'Didn’t try to log in? Ignore this email. Your account is safe.', expires: 'This link works for a short time only.'
+    },
+    invite: {
+      subject: 'You are invited to PrintQR', icon: 'ticket', title: 'You’re invited',
+      line: 'You have been invited to PrintQR. Tap the button to accept and create your password.',
+      button: 'Accept invite', codeLabel: 'Code', preheader: 'Accept your PrintQR invite',
+      safety: 'Not expecting this invite? You can ignore it.', expires: ''
+    },
+    email_change: {
+      subject: 'Confirm your new email for PrintQR', icon: 'mail', title: 'Confirm email change',
+      line: 'The email on your PrintQR account is being changed. Tap the button to confirm.',
+      button: 'Confirm change', codeLabel: 'Code', preheader: 'Confirm your new PrintQR email',
+      safety: 'Didn’t make this change? Change your password right away.', expires: ''
+    },
+    reauthentication: {
+      subject: 'Your PrintQR confirmation code', icon: 'shield', title: 'Confirmation code',
+      line: 'Enter this code to confirm it’s you.',
+      button: '', codeLabel: 'Your code', preheader: 'Your PrintQR confirmation code',
+      safety: 'Didn’t ask for this? Ignore this email and change your password.', expires: 'The code works for a short time only.'
+    }
   },
-  recovery: {
-    subject: 'Reset your PrintQR password', icon: 'key', title: 'Reset your password', subtitle: 'नया पासवर्ड बनाएँ',
-    line: 'Password bhool gaye? Koi baat nahi. Neeche button dabake naya password set kar lijiye.',
-    lineHi: 'नया पासवर्ड बनाने के लिए बटन दबाएँ।',
-    button: 'Set new password', codeLabel: 'Code', preheader: 'Tap to set a new PrintQR password', safety: SAFETY
-  },
-  magiclink: {
-    subject: 'Your PrintQR login link', icon: 'magic', title: 'Log in to PrintQR', subtitle: 'PrintQR में लॉग इन करें',
-    line: 'Ek tap mein login karein, password ki zaroorat nahi.',
-    lineHi: 'लॉग इन करने के लिए बटन दबाएँ।',
-    button: 'Log in', codeLabel: 'Code', preheader: 'Your one-tap login link', safety: SAFETY
-  },
-  invite: {
-    subject: 'You are invited to PrintQR', icon: 'ticket', title: 'You are invited', subtitle: 'आपको PrintQR पर बुलाया गया है',
-    line: 'Aapko PrintQR par invite kiya gaya hai. Button dabake invite accept karein aur apna password banayein.',
-    lineHi: 'इनवाइट स्वीकार करने के लिए बटन दबाएँ।',
-    button: 'Accept invite', codeLabel: 'Code', preheader: 'Accept your PrintQR invite', safety: 'Aap is invite ko nahi jaante? To ignore kar dein. / Not expecting this? Ignore it.'
-  },
-  email_change: {
-    subject: 'Confirm your new email for PrintQR', icon: 'mail', title: 'Confirm email change', subtitle: 'ईमेल बदलने की पुष्टि करें',
-    line: 'Aapke PrintQR account ka email badla ja raha hai. Pakka karne ke liye button dabayein.',
-    lineHi: 'ईमेल बदलने की पुष्टि के लिए बटन दबाएँ।',
-    button: 'Confirm change', codeLabel: 'Code', preheader: 'Confirm your new PrintQR email', safety: 'Ye badlaav aapne nahi kiya? To turant apna password badlein. / Not you? Change your password now.'
-  },
-  reauthentication: {
-    subject: 'Your PrintQR confirmation code', icon: 'shield', title: 'Confirmation code', subtitle: 'पुष्टि कोड',
-    line: 'Ye aap hi hain, ye pakka karne ke liye ye code daalein.',
-    lineHi: 'पुष्टि के लिए यह कोड डालें।',
-    button: '', codeLabel: 'Your code · आपका कोड', preheader: 'Your PrintQR confirmation code', safety: SAFETY
+  hi: {
+    signup: {
+      subject: 'आपका PrintQR कोड', icon: 'mail', title: 'अपना ईमेल कन्फ़र्म करें',
+      line: 'बस एक कदम और। यह कोड PrintQR में डालें या नीचे बटन दबाएँ, आपका दुकान अकाउंट तैयार हो जाएगा।',
+      button: 'ईमेल कन्फ़र्म करें', codeLabel: 'आपका कोड', preheader: 'आपका PrintQR साइनअप कोड',
+      safety: 'आपने PrintQR पर साइनअप नहीं किया? तो इस ईमेल को अनदेखा करें। आपके अकाउंट को कुछ नहीं होगा।', expires: 'यह कोड थोड़ी देर ही चलेगा।'
+    },
+    recovery: {
+      subject: 'अपना PrintQR पासवर्ड बदलें', icon: 'key', title: 'नया पासवर्ड बनाएँ',
+      line: 'पासवर्ड भूल गए? कोई बात नहीं। नया पासवर्ड बनाने के लिए नीचे बटन दबाएँ।',
+      button: 'नया पासवर्ड बनाएँ', codeLabel: 'कोड', preheader: 'नया PrintQR पासवर्ड बनाएँ',
+      safety: 'आपने यह नहीं माँगा? तो इस ईमेल को अनदेखा करें। आपका पासवर्ड नहीं बदलेगा।', expires: 'यह लिंक थोड़ी देर ही चलेगा।'
+    },
+    magiclink: {
+      subject: 'आपका PrintQR लॉग इन लिंक', icon: 'magic', title: 'PrintQR में लॉग इन करें',
+      line: 'एक टैप में लॉग इन करें। पासवर्ड की ज़रूरत नहीं।',
+      button: 'लॉग इन करें', codeLabel: 'कोड', preheader: 'एक टैप वाला लॉग इन लिंक',
+      safety: 'आपने लॉग इन नहीं किया? तो इस ईमेल को अनदेखा करें। आपका अकाउंट सुरक्षित है।', expires: 'यह लिंक थोड़ी देर ही चलेगा।'
+    },
+    invite: {
+      subject: 'आपको PrintQR पर बुलाया गया है', icon: 'ticket', title: 'आपको बुलाया गया है',
+      line: 'आपको PrintQR पर बुलाया गया है। इनवाइट स्वीकार करने और पासवर्ड बनाने के लिए बटन दबाएँ।',
+      button: 'इनवाइट स्वीकार करें', codeLabel: 'कोड', preheader: 'अपना PrintQR इनवाइट स्वीकार करें',
+      safety: 'यह इनवाइट अपेक्षित नहीं था? तो इसे अनदेखा करें।', expires: ''
+    },
+    email_change: {
+      subject: 'PrintQR के लिए नया ईमेल कन्फ़र्म करें', icon: 'mail', title: 'ईमेल बदलने की पुष्टि करें',
+      line: 'आपके PrintQR अकाउंट का ईमेल बदला जा रहा है। पुष्टि के लिए बटन दबाएँ।',
+      button: 'पुष्टि करें', codeLabel: 'कोड', preheader: 'अपना नया PrintQR ईमेल कन्फ़र्म करें',
+      safety: 'यह बदलाव आपने नहीं किया? तो तुरंत अपना पासवर्ड बदलें।', expires: ''
+    },
+    reauthentication: {
+      subject: 'आपका PrintQR पुष्टि कोड', icon: 'shield', title: 'पुष्टि कोड',
+      line: 'यह आप ही हैं, यह पक्का करने के लिए यह कोड डालें।',
+      button: '', codeLabel: 'आपका कोड', preheader: 'आपका PrintQR पुष्टि कोड',
+      safety: 'आपने यह नहीं माँगा? तो इस ईमेल को अनदेखा करें और पासवर्ड बदलें।', expires: 'यह कोड थोड़ी देर ही चलेगा।'
+    }
   }
 }
 
@@ -108,18 +148,20 @@ function link(type: string, hash: string, redirect: string): string {
   return u.toString()
 }
 
-function render(type: string, url: string | null, code: string | undefined) {
-  const c = COPY[type] || COPY.magiclink
+function render(type: string, url: string | null, code: string | undefined, lang: MailLang, name: string) {
+  const c = COPY[lang][type] || COPY[lang].magiclink
+  const hi = name ? (lang === 'hi' ? `नमस्ते ${name},` : `Hi ${name},`) : (lang === 'hi' ? 'नमस्ते,' : 'Hi there,')
   const body = [
+    hello(hi),
     para(c.line),
-    para(c.lineHi, true),
     code ? codeBox(code, c.codeLabel) : '',
     url && c.button ? button(url, c.button) : '',
-    url && c.button ? fallbackLink(url) : '',
+    c.expires ? para(c.expires, true) : '',
+    url && c.button ? fallbackLink(url, lang) : '',
     note(c.safety)
   ].join('\n')
-  const html = layout(c.title, body, { icon: c.icon, subtitle: c.subtitle, preheader: code ? `${c.preheader}: ${code}` : c.preheader })
-  const text = `${c.title}\n\n${c.line}\n${c.lineHi}\n\n${code ? `Code: ${code}\n` : ''}${url && c.button ? `${c.button}: ${url}\n` : ''}\n${c.safety}\n\nPrintQR · print.receipto.in`
+  const html = layout(c.title, body, { icon: c.icon, lang, preheader: code ? `${c.preheader}: ${code}` : c.preheader })
+  const text = `${hi}\n\n${c.line}\n\n${code ? `${c.codeLabel}: ${code}\n` : ''}${url && c.button ? `${c.button}: ${url}\n` : ''}${c.expires ? `${c.expires}\n` : ''}\n${c.safety}\n\nPrintQR · print.receipto.in`
   return { subject: c.subject, html, text }
 }
 
@@ -153,7 +195,10 @@ Deno.serve(async (req) => {
       jobs.push({ to: user.email, hash: d.token_hash, code: type === 'signup' ? d.token : undefined })
     }
     if (!jobs.length) return hookError(400, 'no recipient')
-    const mails = jobs.map((j) => ({ to: j.to, ...render(type, j.hash ? link(type, j.hash, redirect) : null, j.code) }))
+    const meta = user.user_metadata || {}
+    const lang = mailLang(meta.mail_lang)
+    const name = typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0].slice(0, 40) : ''
+    const mails = jobs.map((j) => ({ to: j.to, ...render(type, j.hash ? link(type, j.hash, redirect) : null, j.code, lang, name) }))
     // Supabase Auth gives this hook only 5 seconds. A cold start plus the Google token + Gmail send can take longer,
     // so Auth showed "Failed to reach hook" even though the mail went out. Reply at once and send in the background;
     // failures are still recorded in ops_events.

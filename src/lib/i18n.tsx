@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { errMsg } from './supabase'
+import { errMsg, supabase } from './supabase'
 
 /* English is the source dictionary. Every key here must also exist in `hi` (TypeScript enforces it). */
 const en = {
@@ -3434,6 +3434,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const w = window as unknown as { PQ?: { setLang?: (l: string) => void }; PQDesktop?: { setLang?: (l: string) => void } }
     try { w.PQ?.setLang?.(lang) } catch { /* old app */ }
     try { w.PQDesktop?.setLang?.(lang) } catch { /* old app */ }
+  }, [lang])
+
+  // Emails (login code, password reset, welcome) go out in one language: the one chosen here (EN / HI).
+  // Saved on the account as user_metadata.mail_lang so the mail server can read it.
+  useEffect(() => {
+    const sync = (u: { user_metadata?: Record<string, unknown> } | null | undefined) => {
+      if (!u || u.user_metadata?.mail_lang === lang) return
+      void supabase.auth.updateUser({ data: { mail_lang: lang } }).catch(() => undefined)
+    }
+    void supabase.auth.getSession().then(({ data }) => sync(data.session?.user)).catch(() => undefined)
+    const { data } = supabase.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN') sync(session?.user) })
+    return () => data.subscription.unsubscribe()
   }, [lang])
 
   const setLang = useCallback((l: Lang) => {

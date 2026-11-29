@@ -181,7 +181,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
       const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'email' })
       if (error) throw error
       if (!data.session) throw new Error(t('codeBad'))
-      void supabase.functions.invoke('send-welcome', { body: {} }).catch(() => undefined)
+      void supabase.functions.invoke('send-welcome', { body: { lang } }).catch(() => undefined)
       if (password) offerSavePassword(email.trim(), password)
       nav('/setup')
     } catch (e) {
@@ -352,7 +352,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: PUBLIC_BASE, captchaToken: captcha || undefined, data: fullName.trim() ? { full_name: fullName.trim() } : undefined }
+          options: { emailRedirectTo: PUBLIC_BASE, captchaToken: captcha || undefined, data: { mail_lang: lang, ...(fullName.trim() ? { full_name: fullName.trim() } : {}) } }
         })
         if (error) throw error
         if (!data.session) {
