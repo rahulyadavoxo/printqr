@@ -4,6 +4,7 @@ import BarStory from '../components/BarStory'
 import { AppDownloadBanner } from '../components/AppDownload'
 import { CSSProperties, FormEvent, lazy, ReactNode, Suspense, PointerEvent as RPointerEvent, TouchEvent as RTouchEvent, WheelEvent as RWheelEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { Counter, isAuthError, recoverSession, DEFAULT_IDCARD_RATE, DEFAULT_PASSPORT_RATE, Order, OrderFile, OrderStatus, plansReady, PRO_COUNTER_LIMIT, QrDesign, QrLink, qrCodeUrl, Rates, Shop, shopIsPlus, shopIsPro, shopUrl, supabase } from '../lib/supabase'
 import { fileHours, FILE_HOURS, HISTORY_DAYS, PlanTier, shopTier, tierFor } from '../lib/plans'
@@ -1438,41 +1439,44 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       {err && <p className="notice error" role="alert"><Icon name="alert" size={18} /> <span>{err}</span></p>}
       {newNote && <p className="notice success new-order-note" role="status"><Icon name="bell" size={18} /> <span>{newNote}</span></p>}
       {info && <p className="notice success" role="status"><Icon name="printer" size={18} /> <span>{info}</span></p>}
-      {desk && printersOpen && (
-        <div className="adm-notif-back help-pop-back no-print" onClick={onPrintersClose}>
-          <div className="adm-notif help-pop dp-pop" role="dialog" aria-modal="true" aria-label={t('dpMenu')} onClick={(e) => e.stopPropagation()}>
-            <div className="adm-notif-head">
-              <b>{t('dpMenu')}</b>
-              <button type="button" className="menu-btn" onClick={onPrintersClose} aria-label={t('close')}><Icon name="x" size={20} /></button>
+      {desk && printersOpen && createPortal(
+        // Bottom sheet on phones, centered card on computers; rendered on <body> so it sits above the bottom bar.
+        <div className="dp-sheet-back no-print" onClick={onPrintersClose}>
+          <div className="dp-sheet" role="dialog" aria-modal="true" aria-label={t('dpMenu')} onClick={(e) => e.stopPropagation()}>
+            <span className="dp-grab" aria-hidden="true" />
+            <div className="dp-head">
+              <span className="dp-tile"><Icon name="orders" size={22} /></span>
+              <div className="dp-head-tx">
+                <b>{t('dpMenu')}</b>
+                <small>{scanning ? t('dpFinding') : printers.length ? printers.find((p) => p.name === printer)?.displayName || t('dpDefaultPrinter') : t('dpNoneFound')}</small>
+              </div>
+              <button type="button" className="dp-x" onClick={onPrintersClose} aria-label={t('close')}><Icon name="x" size={20} /></button>
             </div>
-            <div className="help-pop-body dp-pop-body">
-            {desk && printers.length > 0 && (
-              <div className="counter-filter">
-                <label className="small muted" htmlFor="printer-pick">{t('dpPrinter')}</label>
-                <select id="printer-pick" value={printer} onChange={(e) => { setPrinterState(e.target.value); savePrinter(e.target.value) }}>
+            {printers.length > 0 && (
+              <label className="dp-field">
+                <span>{t('dpPrinter')}</span>
+                <select value={printer} onChange={(e) => { setPrinterState(e.target.value); savePrinter(e.target.value) }}>
                   <option value="">{t('dpDefaultPrinter')}{(() => { const d = printers.find((p) => p.isDefault); return d ? ` (${d.displayName})` : '' })()}</option>
                   {printers.map((p) => <option key={p.name} value={p.name}>{p.displayName}</option>)}
                 </select>
-              </div>
+              </label>
             )}
-            {desk?.android && (
-              <div className="dp-android">
-                {printers.length === 0 && <span className="small muted">{scanning ? t('dpFinding') : t('dpNoneFound')}</span>}
-                <button type="button" className="btn small" onClick={scan} disabled={scanning}><Icon name="rotate" size={16} /> {t('dpRefresh')}</button>
-                <button type="button" className="btn small" onClick={() => setIpOpen((v) => !v)} aria-expanded={ipOpen}><Icon name="wifi" size={16} /> {t('dpAddIp')}</button>
-                {ipOpen && (
-                  <form className="dp-ip" onSubmit={addIp}>
-                    <input inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('dpAddIp')} />
-                    <button type="submit" className="btn small primary" disabled={ipBusy || !ip.trim()}>{ipBusy ? t('pleaseWait') : t('dpAdd')}</button>
-                  </form>
-                )}
-                {(printers.length === 0 || ipOpen) && <p className="small muted dp-hint">{t('dpAndroidHint')}</p>}
-              </div>
-            )}
-              {!desk.android && printers.length === 0 && <p className="small muted">{t('dpNoneFound')}</p>}
+            <div className="dp-actions">
+              <button type="button" className="btn primary" onClick={scan} disabled={scanning}><Icon name="rotate" size={18} className={scanning ? 'spin' : undefined} /> {t('dpRefresh')}</button>
+              {desk.android && <button type="button" className={`btn${ipOpen ? ' on' : ''}`} onClick={() => setIpOpen((v) => !v)} aria-expanded={ipOpen}><Icon name="wifi" size={18} /> {t('dpAddIp')}</button>}
             </div>
+            {desk.android && ipOpen && (
+              <form className="dp-ip" onSubmit={addIp}>
+                <input inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('dpAddIp')} autoFocus />
+                <button type="submit" className="btn primary" disabled={ipBusy || !ip.trim()}>{ipBusy ? t('pleaseWait') : t('dpAdd')}</button>
+              </form>
+            )}
+            {desk.android && (
+              <p className="dp-note"><Icon name="info" size={16} /><span>{t('dpAndroidHint')}</span></p>
+            )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {counters.length > 0 && (
         <div className="counter-filter">
