@@ -829,7 +829,7 @@ export function AdminRoles({ onMsg }: { onMsg: Msg }) {
       <div className="card admin-log">
         {rows.map((a) => (
           <div className="admin-log-row small adx-role-row" key={a.user_id}>
-            <span className="admin-ellipsis">{a.email || a.user_id.slice(0, 8)}{a.is_me ? ` (${t('adxYou')})` : ''}</span>
+            <span className="admin-ellipsis" title={a.email || a.user_id}>{a.email || a.user_id.slice(0, 8)}{a.is_me ? ` (${t('adxYou')})` : ''}</span>
             {/* v47/v48: one Owner (the app owner) whose role never changes; others are Admin or Support. */}
             {a.role === 'owner'
               ? <span className="pro-badge adx-role-badge">{t('adxRoleOwner')}</span>
