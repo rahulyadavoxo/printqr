@@ -1157,10 +1157,32 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
   const [printers, setPrinters] = useState<DesktopPrinter[]>([])
   const [printer, setPrinterState] = useState(savedPrinter)
   const [printingId, setPrintingId] = useState<string | null>(null)
-  useEffect(() => {
+  // Android app: finding Wi-Fi / USB printers takes a few seconds; Refresh and "Add by IP" live next to the list.
+  const [scanning, setScanning] = useState(false)
+  const [ipOpen, setIpOpen] = useState(false)
+  const [ip, setIp] = useState('')
+  const [ipBusy, setIpBusy] = useState(false)
+  const scan = useCallback(() => {
     if (!desk) return
-    desk.printers().then(setPrinters).catch(() => setPrinters([]))
+    setScanning(true)
+    desk.printers().then(setPrinters).catch(() => setPrinters([])).finally(() => setScanning(false))
   }, [desk])
+  useEffect(() => { scan() }, [scan])
+  async function addIp(e: FormEvent) {
+    e.preventDefault()
+    if (!desk?.addPrinter || !ip.trim() || ipBusy) return
+    setIpBusy(true)
+    const r = await desk.addPrinter(ip.trim()).catch(() => ({ ok: false as const, printer: undefined, error: 'bridge' }))
+    setIpBusy(false)
+    if (r.ok && r.printer) {
+      const p = r.printer
+      setPrinters((l) => (l.some((x) => x.name === p.name) ? l : [...l, p]))
+      setPrinterState(p.name); savePrinter(p.name)
+      setIp(''); setIpOpen(false); setErr(null)
+    } else setErr(t(r.error === 'bad_ip' ? 'dpBadIp' : 'dpIpNotFound'))
+  }
+  const printErr = (code?: string) => t(code === 'no_printer' ? 'dpNoPrinter' : code === 'usb_permission' ? 'dpUsbAllow'
+    : code === 'unsupported_printer' ? 'dpUnsupported' : code === 'printer_offline' ? 'dpOffline' : 'dpFail')
   const known = useRef<Set<string> | null>(null)
   // Keep the latest translators in refs so the realtime subscription does not restart on language change.
   const tRef = useRef(t)
@@ -1271,7 +1293,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       kind: f.item_kind || 'print',
       printer
     }).catch(() => ({ ok: false }))
-    if (!r.ok) setErr(t('dpFail'))
+    if (!r.ok) setErr(printErr((r as { error?: string }).error))
     return r.ok
   }
 
@@ -1413,6 +1435,20 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
             <option value="">{t('dpDefaultPrinter')}{(() => { const d = printers.find((p) => p.isDefault); return d ? ` (${d.displayName})` : '' })()}</option>
             {printers.map((p) => <option key={p.name} value={p.name}>{p.displayName}</option>)}
           </select>
+        </div>
+      )}
+      {desk?.android && (
+        <div className="dp-android">
+          {printers.length === 0 && <span className="small muted">{scanning ? t('dpFinding') : t('dpNoneFound')}</span>}
+          <button type="button" className="btn small" onClick={scan} disabled={scanning}><Icon name="rotate" size={16} /> {t('dpRefresh')}</button>
+          <button type="button" className="btn small" onClick={() => setIpOpen((v) => !v)} aria-expanded={ipOpen}><Icon name="wifi" size={16} /> {t('dpAddIp')}</button>
+          {ipOpen && (
+            <form className="dp-ip" onSubmit={addIp}>
+              <input inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('dpAddIp')} />
+              <button type="submit" className="btn small primary" disabled={ipBusy || !ip.trim()}>{ipBusy ? t('pleaseWait') : t('dpAdd')}</button>
+            </form>
+          )}
+          {(printers.length === 0 || ipOpen) && <p className="small muted dp-hint">{t('dpAndroidHint')}</p>}
         </div>
       )}
       {counters.length > 0 && (

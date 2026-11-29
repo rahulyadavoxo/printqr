@@ -3139,3 +3139,8 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 [data-theme="dark"] .ern-up-ic { background: rgba(166, 226, 46, .14); color: #a6e22e; }
 [data-theme="dark"] .ern-up-pill { background: #a6e22e; color: #0b1210; }
 @media (prefers-reduced-motion: reduce) { .ern-up { animation: none; } }
+/* Android app direct printing: find printers / add by IP row under the printer picker */
+.dp-android { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.dp-ip { display: flex; gap: 8px; width: 100%; }
+.dp-ip input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--c-line-2); border-radius: 10px; background: var(--c-surface); color: var(--c-ink); font: inherit; }
+.dp-hint { width: 100%; margin: 0; }

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- in-app update: open the installer for the APK downloaded from the GitHub release -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Direct printing (app 1.5.156+): USB printers on an OTG cable; phones without USB host still install -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- Android 11+: lets the app see installed UPI apps for Razorpay's UPI intent flow -->
     <queries>

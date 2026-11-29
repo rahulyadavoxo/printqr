@@ -107,6 +107,8 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
 
     private FrameLayout root;
     private WebView web;
+    /** Direct printing to Wi-Fi / USB printers (app 1.5.156+); answers reach the page through window.__pqPrint. */
+    private DirectPrint directPrint;
     /** Pop-up window opened by Razorpay (card 3-D Secure, net banking, wallets). */
     private WebView popup;
     private ValueCallback<Uri[]> pendingFiles;
@@ -193,6 +195,10 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
         // The Java object is reachable from every frame (also iframes such as the Turnstile check), so it is added
         // under an internal name and every method needs this app run's secret key. Only frames of the app's own
         // origin (https://appassets.androidplatform.net) get the key, inside window.PQ (bridgeWrapperJs).
+        directPrint = new DirectPrint(this, (cbId, result) -> {
+            if (!trustedPage) return;
+            js("window.__pqPrint&&window.__pqPrint(" + JSONObject.quote(cbId) + "," + JSONObject.quote(result.toString()) + ")");
+        });
         web.addJavascriptInterface(new Bridge(), RAW_BRIDGE);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
@@ -1039,6 +1045,27 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
             });
         }
 
+        /** Printers on the Wi-Fi (IPP) and on a USB OTG cable; answer { ok, printers:[{name, displayName, isDefault, kind}] }. */
+        @JavascriptInterface
+        public void directPrinters(String k, String cbId) {
+            if (!trusted(k) || cbId == null) return;
+            directPrint.listPrinters(cbId);
+        }
+
+        /** Adds a network printer by IP (optionally ip:port); answer { ok, printer } or { ok:false, error }. */
+        @JavascriptInterface
+        public void directAddPrinter(String k, String ip, String cbId) {
+            if (!trusted(k) || cbId == null) return;
+            directPrint.addByIp(ip, cbId);
+        }
+
+        /** Prints one order file (job like the Windows app's: url, name, copies, color, duplex, pages, kind, printer). */
+        @JavascriptInterface
+        public void directPrint(String k, String jobJson, String cbId) {
+            if (!trusted(k) || cbId == null || jobJson == null) return;
+            directPrint.print(jobJson, cbId);
+        }
+
         @JavascriptInterface
         public void openExternal(String k, String url) {
             if (!trusted(k)) return;
@@ -1305,6 +1332,7 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
     @Override
     protected void onDestroy() {
         endSmsWait();
+        if (directPrint != null) directPrint.shutdown();
         if (PushService.active == this) PushService.active = null;
         super.onDestroy();
     }
