@@ -2515,9 +2515,15 @@ function Report({ shop, onUpgrade, v2, onQr }: { shop: Shop; onUpgrade: () => vo
             })}
           </div>
           {locked && lockedTier && (
-            <div className="upgrade-prompt">
-              <span><Icon name="lock" size={14} className="ico-inl" />{t('histLocked', { n: t(HIST_RANGES.find((r) => r.days === locked)!.label) })} <span className="pro-badge">{lockedTier === 'plus' ? t('planPlus') : t('planPro')}</span></span>
-              <button type="button" className="btn primary small" onClick={onUpgrade}>{t('seePlans')}</button>
+            <div className="ern-up" role="status">
+              <div className="ern-up-top">
+                <span className="ern-up-ic" aria-hidden="true"><Icon name="lock" size={22} /></span>
+                <div className="ern-up-tx">
+                  <b>{t('histLocked', { n: t(HIST_RANGES.find((r) => r.days === locked)!.label) })}</b>
+                  <span className="ern-up-pill">{lockedTier === 'plus' ? t('planPlus') : t('planPro')}</span>
+                </div>
+              </div>
+              <button type="button" className="ern-up-btn" onClick={onUpgrade}>{t('seePlans')}<Icon name="arrow" size={20} /></button>
             </div>
           )}
           {histErr && <p className="notice error">{histErr}</p>}

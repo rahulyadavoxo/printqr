@@ -3121,3 +3121,17 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 [data-theme="dark"] .ern-lock .ern-fig { color: var(--c-faint); }
 [data-theme="dark"] .ern-chip:not(.on):active { background: var(--c-sunken); }
 @media (prefers-reduced-motion: reduce) { .ern-in { animation: none; } }
+/* Earnings (Android phone): locked-range upgrade card, dark with a lime glow (user 2026-11-29 screenshot) */
+.ern-up { position: relative; overflow: hidden; margin-top: 14px; padding: 18px; border-radius: 22px; color: #f3f6ee;
+  background: radial-gradient(120% 90% at 85% 15%, rgba(166, 226, 46, .28), transparent 55%), radial-gradient(90% 80% at 100% 100%, rgba(166, 226, 46, .22), transparent 60%), #141a14;
+  box-shadow: inset 0 0 0 1px rgba(166, 226, 46, .28); animation: ern-rise .4s cubic-bezier(.22, 1, .36, 1) both; }
+.ern-up-top { display: flex; align-items: center; gap: 14px; }
+.ern-up-ic { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: rgba(166, 226, 46, .14); color: #a6e22e; }
+.ern-up-tx { min-width: 0; }
+.ern-up-tx b { display: block; font-size: 16px; line-height: 22px; font-weight: 700; }
+.ern-up-pill { display: inline-grid; place-items: center; height: 26px; margin-top: 8px; padding: 0 12px; border-radius: 99px; background: #a6e22e; color: #0b1210; font-size: 13px; font-weight: 700; }
+.ern-up-btn { width: 100%; height: 52px; margin-top: 16px; border: 0; border-radius: 16px; background: #a6e22e; color: #0b1210; font: inherit; font-size: 16px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; transition: transform .15s cubic-bezier(.22, 1, .36, 1), filter .15s; }
+.ern-up-btn:active { transform: scale(.98); filter: brightness(.95); }
+.ern-up-btn:focus-visible { outline: 2px solid #a6e22e; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .ern-up { animation: none; } }
