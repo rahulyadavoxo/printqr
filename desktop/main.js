@@ -235,14 +235,35 @@ function showWindow() {
 // Auto-update of the Windows app itself (the website inside always updates by itself).
 // Reads latest.yml from the newest GitHub release, downloads in the background, installs on restart/quit.
 let updateReady = false
+// v5: the page shows its own update popup (like the Android app): state + events over pq:upd
+let upd = { version: '', percent: -1, ready: false }
+function sendUpd() {
+  for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('pq:upd', upd) } catch { /* closed */ } }
+}
 
 function setupUpdates() {
+  ipcMain.handle('pq:updState', (e) => (trustedSender(e) ? { current: app.getVersion(), ...upd } : null))
+  ipcMain.handle('pq:updInstall', (e) => {
+    if (!trustedSender(e) || !updateReady) return false
+    quitting = true
+    setImmediate(() => autoUpdater.quitAndInstall(false, true))
+    return true
+  })
+  ipcMain.handle('pq:updCheck', (e) => {
+    if (!trustedSender(e) || !app.isPackaged) return false
+    autoUpdater.checkForUpdates().catch(() => {})
+    return true
+  })
   if (!app.isPackaged) return
+  autoUpdater.on('update-available', (info) => { upd = { version: info.version, percent: 0, ready: false }; sendUpd() })
+  autoUpdater.on('download-progress', (p) => { upd = { ...upd, percent: Math.round(p.percent || 0) }; sendUpd() })
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('error', (e) => console.warn('update', e && e.message))
   autoUpdater.on('update-downloaded', async (info) => {
     updateReady = true
+    upd = { version: info.version, percent: 100, ready: true }
+    sendUpd()
     await pageLang()
     refreshTrayMenu()
     if (Notification.isSupported()) {

@@ -10,6 +10,7 @@ import { IN_APP, nativeBridge } from '../lib/app'
 import { useI18n } from '../lib/i18n'
 import { applyWebUpdate, onWebUpdate } from '../lib/pwa'
 import Icon from './Icon'
+import DesktopUpdate from './DesktopUpdate'
 import { onRelease } from '../lib/releaseSignal'
 import artGlow from '../assets/update-glow.svg'
 import artRocket from '../assets/update-rocket.svg'
@@ -242,6 +243,7 @@ export default function UpdateGate({ children }: { children: ReactNode }) {
     <>
       <div style={{ display: upd ? 'none' : 'contents' }}>{children}</div>
       {rejected && <div className="update-toast" role="status">{t('updRejected')}</div>}
+      {!IN_APP && <DesktopUpdate />}
       {!upd && !snoozed && (waiting || webReady) && (
         <div className="update-note no-print" role="status" aria-live="polite">
           <span className="update-note-icon" aria-hidden="true"><Icon name="info" size={18} /></span>

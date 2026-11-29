@@ -3174,3 +3174,6 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
   .dp-sheet { max-width: 440px; border-radius: 20px; padding: 16px 18px 18px; }
   .dp-grab { display: none; }
 }
+/* Windows app update popup: card over the page, both buttons full width */
+.desk-upd .update-panel { display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 420px; }
+.desk-upd .update-panel .btn { width: 100%; }
