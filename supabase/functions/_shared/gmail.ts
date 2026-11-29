@@ -151,6 +151,38 @@ const FOOT: Record<MailLang, { tag: string; why: string; lang: string }> = {
  * Table-based with inline styles so it looks right in Gmail, Outlook and phone mail apps.
  * bodyHtml is already-escaped HTML.
  */
+/** Founder signature at the end of every mail (same design as public/signature.html). */
+function founderSig(lang: MailLang): string {
+  const hi = lang === 'hi'
+  const chip = 'display:inline-block;font-size:11px;font-weight:700;color:#14170f;text-decoration:none;border:1px solid #14170f;border-radius:11px;padding:2px 8px'
+  const img = (f: string) => `${SITE_URL}${f}?v=4`
+  return `<tr><td style="padding:0 32px 30px;font-family:${FONT}">
+<div style="border-top:1px solid #e7eadf;padding-top:22px;font-size:15px;color:#2b3427;margin-bottom:14px">${hi ? 'धन्यवाद,' : 'Thanks,'}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#14170f"><tr>
+<td style="vertical-align:middle;padding-right:10px;width:38px">
+<a href="${SITE_URL}"><img src="${img('sig-printqr.png')}" width="38" height="38" alt="PrintQR" style="display:block;border:0"></a>
+<div style="height:20px;line-height:20px;font-size:20px">&nbsp;</div>
+<a href="https://www.receipto.in/"><img src="${img('sig-receipto.png')}" width="38" height="38" alt="Receipto" style="display:block;border:0"></a>
+</td>
+<td style="vertical-align:middle;border-left:2px solid #d4d7cf;padding-left:10px">
+<div style="font-size:22px;font-weight:800;letter-spacing:-0.5px;line-height:1;color:#0b1210">Receipto</div>
+<div style="padding-top:8px;font-size:15px;font-weight:800;color:#0b1210">Rahul Kumar</div>
+<div style="font-size:12px;color:#5d6857">${hi ? 'संस्थापक' : 'Founder'} &middot; Receipto, PrintQR</div>
+<div style="padding-top:4px;font-size:12px"><a href="mailto:rahulkumaryd7481@gmail.com" style="color:#14170f;text-decoration:none">rahulkumaryd7481@gmail.com</a></div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px"><tr>
+<td style="padding:0 6px 6px 0"><a href="https://www.receipto.in/" style="${chip}">receipto.in</a></td>
+<td style="padding:0 0 6px 0"><a href="${SITE_URL}" style="${chip}">print.receipto.in</a></td>
+</tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="padding-right:8px;vertical-align:middle"><a href="https://www.instagram.com/rahulyadav_oxo/" style="display:inline-block;text-decoration:none"><img src="${SITE_URL}sig-instagram.png?v=1" width="20" height="20" alt="Instagram" style="display:block;border:0"></a></td>
+<td style="vertical-align:middle"><a href="${SITE_URL}login" style="display:inline-block;font-size:11px;font-weight:700;color:#a6e22e;background:#0b1210;text-decoration:none;border:1px solid #0b1210;border-radius:11px;padding:2px 10px">${hi ? 'साइन अप' : 'Sign Up'}</a></td>
+</tr></table>
+</td>
+<td style="vertical-align:middle;padding-left:8px;width:84px"><img src="${img('sig-photo.gif')}" width="84" height="84" alt="Rahul Kumar" style="display:block;border:0"></td>
+</tr></table>
+</td></tr>`
+}
+
 export function layout(title: string, bodyHtml: string, opts: LayoutOpts = {}): string {
   const lang = opts.lang || 'en'
   const f = FOOT[lang]
@@ -179,6 +211,7 @@ export function layout(title: string, bodyHtml: string, opts: LayoutOpts = {}): 
 <tr><td style="padding:32px;font-family:${FONT};font-size:16px;line-height:1.65;color:#2b3427">
 ${bodyHtml}
 </td></tr>
+${founderSig(lang)}
 
 <tr><td style="padding:18px 32px 22px;background:#f7f8f3;border-top:1px solid #e7eadf;font-family:${FONT};font-size:12px;line-height:1.6;color:#7b8574">
   <b style="color:#3b4535">PrintQR</b> · ${esc(f.tag)}<br>${esc(f.why)}<br>${esc(f.lang)}
