@@ -17,7 +17,7 @@ export type DesktopApi = {
   /** Android app: add a network printer by IP address (ip or ip:port). */
   addPrinter?: (ip: string) => Promise<{ ok: boolean; printer?: DesktopPrinter; error?: string }>
   printers: () => Promise<DesktopPrinter[]>
-  print: (job: DesktopPrintJob) => Promise<{ ok: boolean; error?: string }>
+  print: (job: DesktopPrintJob) => Promise<{ ok: boolean; error?: string; detail?: string }>
   /** Windows app 1.5.34+: language of its own notifications and tray menu. */
   setLang?: (lang: string) => void
 }
@@ -58,7 +58,7 @@ function androidPrintApi(): DesktopApi | undefined {
     print: async (job) => {
       // USB access may wait for the person to allow it, so allow a few minutes for big files too
       const r = await call((id) => b.directPrint!(JSON.stringify(job), id), 5 * 60000)
-      return { ok: !!r.ok, error: typeof r.error === 'string' ? r.error : undefined }
+      return { ok: !!r.ok, error: typeof r.error === 'string' ? r.error : undefined, detail: typeof r.detail === 'string' ? r.detail : undefined }
     },
     addPrinter: async (ip) => {
       if (!b.directAddPrinter) return { ok: false, error: 'old_app' }

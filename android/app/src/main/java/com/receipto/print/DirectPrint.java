@@ -405,8 +405,10 @@ final class DirectPrint {
                 put(r, "ok", true);
             } catch (PrintError e) {
                 put(r, "ok", false); put(r, "error", e.getMessage());
+                if (e.detail != null) put(r, "detail", e.detail);
             } catch (Exception e) {
                 put(r, "ok", false); put(r, "error", "print_failed");
+                put(r, "detail", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
             } finally {
                 if (tmp != null) //noinspection ResultOfMethodCallIgnored
                     tmp.delete();
@@ -431,7 +433,9 @@ final class DirectPrint {
     }
 
     static final class PrintError extends Exception {
-        PrintError(String code) { super(code); }
+        final String detail;
+        PrintError(String code) { this(code, null); }
+        PrintError(String code, String detail) { super(code); this.detail = detail; }
     }
 
     /** What the dashboard asked for. */
@@ -548,7 +552,9 @@ final class DirectPrint {
             out -> Raster.pages(file, j, urfDpi, urfRgb, new Raster.PwgSink(out, urfDpi, urfRgb, j.duplex, true, false))));
         if (pdf) tries.add(min -> sendJob(link, uri, caps, j, "application/pdf", copiesF, false, min,
             out -> Raster.pages(file, j, 200, true, new Raster.PdfSink(out))));
-        if (tries.isEmpty()) throw new PrintError("unsupported_printer");
+        final String fmtInfo = "formats: " + android.text.TextUtils.join(",", formats) + (pwgTypes.isEmpty() ? "" : " pwg: " + android.text.TextUtils.join(",", pwgTypes))
+            + (urfCaps.isEmpty() ? "" : " urf: " + android.text.TextUtils.join(",", urfCaps));
+        if (tries.isEmpty()) throw new PrintError("unsupported_printer", fmtInfo);
 
         for (int s = 0; s < sends; s++) {
             PrintError last = null;
@@ -562,7 +568,7 @@ final class DirectPrint {
                     last = e;
                 }
             }
-            if (last != null) throw last;
+            if (last != null) throw new PrintError("unsupported_printer", fmtInfo + (last.detail == null ? "" : " / " + last.detail));
         }
     }
 
@@ -606,7 +612,8 @@ final class DirectPrint {
         w.end();
         Ipp.Response r = link.post(Uri.path(uri), w.bytes(), body);
         if (r == null) throw new PrintError("printer_offline");
-        if (!r.ok()) throw new PrintError(r.status == 0x040A || r.status == 0x040B ? "unsupported_printer" : "printer_rejected");
+        if (!r.ok()) throw new PrintError(r.status == 0x040A || r.status == 0x040B ? "unsupported_printer" : "printer_rejected",
+            format + " status 0x" + Integer.toHexString(r.status));
     }
 
     private static void copy(File f, OutputStream out) throws IOException {
@@ -699,7 +706,7 @@ final class DirectPrint {
                     } else if (cmd.contains("PCL") || cmd.isEmpty()) {
                         Raster.pages(file, j, 300, false, new Raster.PclSink(out, j.duplex));
                     } else {
-                        throw new PrintError("unsupported_printer");
+                        throw new PrintError("unsupported_printer", "usb cmd: " + cmd);
                     }
                 }
                 out.flush();

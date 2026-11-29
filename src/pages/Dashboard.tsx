@@ -1310,7 +1310,11 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       kind: f.item_kind || 'print',
       printer
     }).catch(() => ({ ok: false }))
-    if (!r.ok) setErr(printErr((r as { error?: string }).error))
+    if (!r.ok) {
+      const d = (r as { detail?: string }).detail
+      // The printer's own answer, small, so a screenshot tells us what it takes.
+      setErr(printErr((r as { error?: string }).error) + (d ? ` [${d.slice(0, 300)}]` : ''))
+    }
     return r.ok
   }
 
