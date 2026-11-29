@@ -3061,3 +3061,63 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 }
 @keyframes drw2-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .menu-open .drw2-row { animation: none; } }
+
+/* Android phone Earnings (user 2026-11-29, print-earnings.html): lime Today ticket with a torn stub,
+   two small cards (30 days locked on Free), history card with chips and file rows. Top bar and bottom bar untouched. */
+.ern { --ern-paper: #fff; --ern-hair: rgba(20, 23, 15, .08); --ern-hair2: rgba(20, 23, 15, .18); --ern-sand: #f1efe8; --ern-sec: #4d5147; --ern-mut: #767a6f; color: var(--c-ink); }
+.ern-in { animation: ern-rise .5s cubic-bezier(.22, 1, .36, 1) both; animation-delay: calc(var(--n, 0) * .05s); }
+@keyframes ern-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.ern-lbl { font-size: 13px; font-weight: 500; line-height: 16px; color: var(--ern-mut); }
+.ern-today { position: relative; background: #a6e22e; color: #14170f; border-radius: 24px; padding: 20px 20px 0; }
+.ern-today .ern-lbl { color: rgba(20, 23, 15, .7); }
+.ern-big { margin-top: 16px; font-size: 56px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ern-stub { position: relative; margin: 20px -20px 0; padding: 16px 20px; border-top: 2px dashed rgba(20, 23, 15, .26);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ern-stub::before, .ern-stub::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--c-bg); }
+.ern-stub::before { left: -10px; }
+.ern-stub::after { right: -10px; }
+.ern-stub em { font-style: normal; font-weight: 500; font-size: 13px; color: rgba(20, 23, 15, .7); text-align: right; }
+.ern-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.ern-card { background: var(--ern-paper); border-radius: 20px; padding: 16px; box-shadow: 0 0 0 1px var(--ern-hair), 0 1px 2px rgba(0, 0, 0, .04); min-width: 0; }
+.ern-fig { display: block; margin-top: 12px; font-size: 28px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ern-sub { margin-top: 8px; font-size: 13px; color: var(--ern-sec); font-variant-numeric: tabular-nums; }
+.ern-lock { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; background: #faf9f5; box-shadow: none; border: 1.5px dashed var(--ern-hair2); }
+.ern-row1 { display: flex; justify-content: space-between; align-items: center; color: var(--ern-mut); }
+.ern-lock .ern-fig { color: #b8baaf; }
+.ern-plans { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.ern-pro { height: 20px; padding: 0 8px; border-radius: 99px; background: #14170f; color: #a6e22e; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.ern-note { display: flex; align-items: center; gap: 8px; margin: 16px 4px 0; font-size: 13px; color: var(--ern-mut); }
+.ern-hist { margin-top: 20px; padding: 20px; }
+.ern-hist h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 600; }
+.ern-hist > p { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--ern-sec); }
+.ern-chips { display: flex; gap: 8px; overflow-x: auto; margin: 16px -20px 0; padding: 0 20px; scrollbar-width: none; }
+.ern-chips::-webkit-scrollbar { display: none; }
+.ern-chip { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--ern-sand); font: inherit; font-size: 14px; font-weight: 600; color: var(--ern-sec);
+  display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; transition: background-color .15s cubic-bezier(.22, 1, .36, 1); }
+.ern-chip svg { color: var(--ern-mut); }
+.ern-chip.on { background: var(--ern-paper); box-shadow: inset 0 0 0 1.5px var(--c-ink); color: var(--c-ink); }
+.ern-chip:not(.on):active { background: #e8e5db; }
+.ern-hist .upgrade-prompt { margin-top: 12px; }
+.ern-empty { text-align: center; padding: 28px 0 8px; }
+.ern-rc { width: 64px; height: 76px; display: block; margin: 0 auto 16px; }
+.ern-empty b { display: block; font-size: 15px; font-weight: 600; }
+.ern-empty span { display: block; max-width: 240px; margin: 4px auto 16px; font-size: 13px; line-height: 18px; color: var(--ern-mut); }
+.ern-sbtn { height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ern-sand); box-shadow: inset 0 0 0 1px var(--ern-hair); font: inherit; font-size: 14px; font-weight: 600; color: var(--c-ink); cursor: pointer; }
+.ern-gl { margin: 20px 0 4px; font-size: 12px; font-weight: 600; color: var(--ern-mut); }
+.ern-hist .ern-chips + div .ern-gl, .ern-hist .upgrade-prompt + div .ern-gl { margin-top: 16px; }
+.ern-hr { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 0; border-top: 1px solid var(--ern-hair); }
+.ern-gl + .ern-hr { border-top: 0; }
+.ern-ext { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--ern-sand); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--ern-sec); }
+.ern-m { flex: 1; min-width: 0; }
+.ern-hr b { display: block; font-size: 15px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ern-hr small { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--ern-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ern-a { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.ern-hr.x .ern-a b { color: var(--ern-mut); text-decoration: line-through; }
+.ern-hr.x .ern-m b { color: var(--ern-sec); }
+.ern-skel .skel-num { margin: 16px 0 0; height: 48px; }
+.ern-card .skel-num { margin: 12px 0 8px; }
+[data-theme="dark"] .ern { --ern-paper: var(--c-surface); --ern-hair: var(--c-line); --ern-hair2: var(--c-line-2); --ern-sand: var(--c-surface-2); --ern-sec: var(--c-ink-2); --ern-mut: var(--c-muted); }
+[data-theme="dark"] .ern-lock { background: var(--c-sunken); }
+[data-theme="dark"] .ern-lock .ern-fig { color: var(--c-faint); }
+[data-theme="dark"] .ern-chip:not(.on):active { background: var(--c-sunken); }
+@media (prefers-reduced-motion: reduce) { .ern-in { animation: none; } }

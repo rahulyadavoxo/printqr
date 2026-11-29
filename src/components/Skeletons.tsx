@@ -295,6 +295,24 @@ function QrSkel() {
 }
 
 function ReportSkel() {
+  // Android phone: the Earnings design (Today ticket, two cards, history card), same classes as Report v2
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 1023.98px)').matches
+  if (ON_ANDROID && narrow) return (
+    <section className="ern" aria-busy="true">
+      <Busy />
+      <div className="ern-today ern-skel" aria-hidden="true"><div className="skel skel-line w40" /><div className="skel skel-num" /><div className="ern-stub"><span className="skel skel-line w40" /></div></div>
+      <div className="ern-two" aria-hidden="true">
+        <div className="ern-card"><div className="skel skel-line w60" /><div className="skel skel-num" /><div className="skel skel-line w40" /></div>
+        <div className="ern-card"><div className="skel skel-line w60" /><div className="skel skel-num" /><div className="skel skel-line w40" /></div>
+      </div>
+      <div className="ern-card ern-hist" aria-hidden="true">
+        <B w="50%" h={22} style={{ marginBottom: 8 }} />
+        <B w="80%" h={13} />
+        <B h={36} r={10} style={{ margin: '16px 0' }} />
+        <QrLoadBlock small />
+      </div>
+    </section>
+  )
   return (
     <section aria-busy="true">
       <Busy />

@@ -1010,7 +1010,7 @@ export default function Dashboard() {
             <Editor />
           </Suspense>
         )}
-        {tab === 'report' && <Report shop={shop} onUpgrade={goPlan} />}
+        {tab === 'report' && <Report shop={shop} onUpgrade={goPlan} v2={rich} onQr={() => go('qr')} />}
         {tab === 'settings' && bottomNav && !setSub && (
           <SettingsHub plus={!ready || plus} free={ready && free} onOpen={(k) => setParams({ tab: 'settings', s: k })} onPlan={goPlan} onLogout={logout}
             version={appVer ? 'PrintQR ' + appVer : ''}
@@ -2314,7 +2314,7 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
 
 /* ------------------------------------------------------------------ */
 
-type HistRow = { id: string; token: number; customer_name: string | null; status: OrderStatus; total: number; created_at: string; counter_name?: string | null }
+type HistRow = { id: string; token: number; customer_name: string | null; status: OrderStatus; total: number; created_at: string; counter_name?: string | null; order_files?: { file_name: string }[] | null }
 const HIST_RANGES: { days: number; label: Key }[] = [
   { days: 7, label: 'h7d' },
   { days: 30, label: 'h30d' },
@@ -2323,7 +2323,41 @@ const HIST_RANGES: { days: number; label: Key }[] = [
 ]
 const HIST_PAGE = 50
 
-function Report({ shop, onUpgrade }: { shop: Shop; onUpgrade: () => void }) {
+/** Amount that counts up to its value (500 ms ease-out); jumps straight there with reduced motion. */
+function CountUp({ v }: { v: number }) {
+  const [shown, setShown] = useState(v)
+  const cur = useRef(v)
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { cur.current = v; setShown(v); return }
+    const from = cur.current
+    let raf = 0
+    const t0 = performance.now()
+    const step = (ts: number) => {
+      const k = Math.min(1, (ts - t0) / 500), e = 1 - Math.pow(1 - k, 3)
+      cur.current = from + (v - from) * e
+      setShown(cur.current)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [v])
+  return <>{rupees(Math.round(shown))}</>
+}
+
+/** Android phone earnings: the Today ticket and two small cards while the summary loads. */
+function ErnSkel() {
+  return (
+    <div aria-busy="true">
+      <div className="ern-today ern-skel"><div className="skel skel-line w40" /><div className="skel skel-num" /><div className="ern-stub"><span className="skel skel-line w40" /></div></div>
+      <div className="ern-two">
+        <div className="ern-card"><div className="skel skel-line w60" /><div className="skel skel-num" /><div className="skel skel-line w40" /></div>
+        <div className="ern-card"><div className="skel skel-line w60" /><div className="skel skel-num" /><div className="skel skel-line w40" /></div>
+      </div>
+    </div>
+  )
+}
+
+function Report({ shop, onUpgrade, v2, onQr }: { shop: Shop; onUpgrade: () => void; v2?: boolean; onQr?: () => void }) {
   const { t, tn, te, lang } = useI18n()
   const tier = shopTier(shop)
   const maxDays = HISTORY_DAYS[tier]
@@ -2352,21 +2386,24 @@ function Report({ shop, onUpgrade }: { shop: Shop; onUpgrade: () => void }) {
   const [histErr, setHistErr] = useState<string | null>(null)
   const loadHist = useCallback(async (from: number, days: number) => {
     const since = new Date(Date.now() - days * 86400 * 1000).toISOString()
-    const { data, error } = await supabase
+    const q = (cols: string) => supabase
       .from('orders')
-      .select('id,token,customer_name,status,total,created_at,counter_name')
+      .select(cols)
       .eq('shop_id', shop.id)
       .neq('status', 'uploading')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .range(from, from + HIST_PAGE - 1)
+    // Android phone design shows the first file's name; fall back to the plain columns if the join fails.
+    let { data, error } = await q('id,token,customer_name,status,total,created_at,counter_name' + (v2 ? ',order_files(file_name)' : ''))
+    if (error && v2) ({ data, error } = await q('id,token,customer_name,status,total,created_at,counter_name'))
     if (error) return setHistErr(te(error))
-    const list = (data || []) as HistRow[]
+    const list = (data || []) as unknown as HistRow[]
     setHist((h) => (from ? [...(h || []), ...list] : list))
     setMore(list.length === HIST_PAGE)
     // te only translates errors
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shop.id])
+  }, [shop.id, v2])
   useEffect(() => { setHist(null); void loadHist(0, Math.min(range, maxDays)) }, [range, maxDays, loadHist])
 
   const startOfDay = new Date()
@@ -2397,6 +2434,122 @@ function Report({ shop, onUpgrade }: { shop: Shop; onUpgrade: () => void }) {
     else groups.push({ day, list: [r] })
   }
   const lockedTier = locked ? tierFor(HISTORY_DAYS, locked) : null
+
+  if (v2) {
+    // Android phone (user 2026-11-29, print-earnings.html): lime Today ticket, two small cards, history list.
+    const yStart = startOfDay.getTime() - 86400 * 1000
+    const yest = (rows || []).filter((r) => { const x = new Date(r.created_at).getTime(); return x >= yStart && x < startOfDay.getTime() }).reduce((a, r) => a + Number(r.total), 0)
+    const pct = yest > 0 ? Math.round(((today.total - yest) / yest) * 100) : null
+    const cmp = pct !== null && today.count > 0 ? t('ernVsYest', { p: (pct > 0 ? '+' : '') + pct + '%' })
+      : today.count > 0 ? t('paidToday', { paid: rupees(today.paid), left: rupees(Math.max(0, today.total - today.paid)) }) : ''
+    const dayLabel = (iso: string) => {
+      const d = new Date(iso); d.setHours(0, 0, 0, 0)
+      const diff = Math.round((startOfDay.getTime() - d.getTime()) / 86400000)
+      return diff === 0 ? t('today') : diff === 1 ? t('ernYesterday') : new Date(iso).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
+    }
+    const g2: { day: string; list: HistRow[] }[] = []
+    for (const r of hist || []) {
+      const day = dayLabel(r.created_at)
+      const g = g2[g2.length - 1]
+      if (g && g.day === day) g.list.push(r)
+      else g2.push({ day, list: [r] })
+    }
+    const ext = (r: HistRow) => {
+      const f = r.order_files?.[0]?.file_name
+      const e = f && /\.([a-z0-9]{1,4})$/i.exec(f)?.[1]
+      return e ? (e.toLowerCase() === 'docx' ? 'DOC' : e.toLowerCase() === 'jpeg' ? 'JPG' : e.toUpperCase()) : '#' + r.token
+    }
+    const sub = (r: HistRow) => {
+      const fs = r.order_files || []
+      const name = fs[0]?.file_name
+      const base = name ? name + (fs.length > 1 ? ` +${fs.length - 1}` : '') : `#${r.token} · ${t(STATUS_TEXT[r.status])}`
+      return r.counter_name ? `${base} · ${r.counter_name}` : base
+    }
+    const rangeLabel = t(HIST_RANGES.find((r) => r.days === Math.min(range, maxDays))?.label || 'h7d')
+    return (
+      <section className="ern">
+        {!rows ? <ErnSkel /> : (
+          <>
+            <div className="ern-today ern-in" style={{ '--n': 0 } as CSSProperties}>
+              <div className="ern-lbl">{t('today')}</div>
+              <div className="ern-big"><CountUp v={today.total} /></div>
+              <div className="ern-stub"><span>{tn('orders_one', 'orders_other', today.count)}</span>{cmp && <em>{cmp}</em>}</div>
+            </div>
+            <div className="ern-two">
+              <div className="ern-card ern-in" style={{ '--n': 1 } as CSSProperties}>
+                <div className="ern-lbl">{t('last7')}</div>
+                <div className="ern-fig"><CountUp v={week.total} /></div>
+                <div className="ern-sub">{tn('orders_one', 'orders_other', week.count)}</div>
+              </div>
+              {maxDays < 30 ? (
+                <button type="button" className="ern-card ern-lock ern-in" style={{ '--n': 2 } as CSSProperties} onClick={onUpgrade}>
+                  <span className="ern-row1"><span className="ern-lbl">{t('last30')}</span><Icon name="lock" size={16} /></span>
+                  <span className="ern-fig" aria-hidden="true">₹••••</span>
+                  <span className="ern-plans"><span className="ern-pro">{t('planPro')}</span>{t('seePlans')}</span>
+                </button>
+              ) : (
+                <div className="ern-card ern-in" style={{ '--n': 2 } as CSSProperties}>
+                  <div className="ern-lbl">{t('last30')}</div>
+                  <div className="ern-fig"><CountUp v={month.total} /></div>
+                  <div className="ern-sub">{tn('orders_one', 'orders_other', month.count)}</div>
+                </div>
+              )}
+            </div>
+            <div className="ern-note ern-in" style={{ '--n': 3 } as CSSProperties}><Icon name="info" size={16} />{t('reportNote')}</div>
+          </>
+        )}
+
+        <div className="ern-card ern-hist ern-in" style={{ '--n': 4 } as CSSProperties}>
+          <h2>{t('histTitle')}</h2>
+          <p>{t('histSub', { n: t(HIST_RANGES.find((r) => r.days === maxDays)?.label || 'h7d') })}</p>
+          <div className="ern-chips" role="group" aria-label={t('histTitle')}>
+            {HIST_RANGES.map((r) => {
+              const lk = r.days > maxDays
+              const on = !lk && range === r.days
+              return (
+                <button key={r.days} type="button" className={`ern-chip${on ? ' on' : ''}`} aria-pressed={on}
+                  onClick={() => (lk ? setLocked(r.days) : (setLocked(null), setRange(r.days)))}>
+                  {lk && <Icon name="lock" size={14} />}{t(r.label)}
+                </button>
+              )
+            })}
+          </div>
+          {locked && lockedTier && (
+            <div className="upgrade-prompt">
+              <span><Icon name="lock" size={14} className="ico-inl" />{t('histLocked', { n: t(HIST_RANGES.find((r) => r.days === locked)!.label) })} <span className="pro-badge">{lockedTier === 'plus' ? t('planPlus') : t('planPro')}</span></span>
+              <button type="button" className="btn primary small" onClick={onUpgrade}>{t('seePlans')}</button>
+            </div>
+          )}
+          {histErr && <p className="notice error">{histErr}</p>}
+          {!hist && !histErr && <QrLoadBlock small />}
+          {hist && !hist.length && (
+            <div className="ern-empty">
+              <svg className="ern-rc" viewBox="0 0 64 76" fill="none" aria-hidden="true"><path d="M6 2h52v66l-6.5-5-6.5 5-6.5-5-6.5 5-6.5-5-6.5 5-6.5-5L6 68z" fill="var(--ern-paper)" stroke="var(--ern-hair2)" strokeWidth="1.5" /><path d="M16 16h32M16 26h32M16 36h20" stroke="var(--ern-hair2)" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 5" /><circle cx="46" cy="50" r="7" fill="#a6e22e" /></svg>
+              <b>{t('ernEmpty', { n: rangeLabel })}</b>
+              <span>{t('ernEmptyHint')}</span>
+              {onQr && <button type="button" className="ern-sbtn" onClick={onQr}>{t('ernOpenQr')}</button>}
+            </div>
+          )}
+          {g2.map((g) => (
+            <div key={g.day}>
+              <div className="ern-gl">{g.day}</div>
+              {g.list.map((r) => {
+                const x = r.status === 'cancelled'
+                return (
+                  <div className={`ern-hr${x ? ' x' : ''}`} key={r.id}>
+                    <div className="ern-ext">{ext(r)}</div>
+                    <div className="ern-m"><b>{r.customer_name || t('customer')}</b><small>{sub(r)}</small></div>
+                    <div className="ern-a"><b>{rupees(Number(r.total))}</b><small>{x ? t(STATUS_TEXT[r.status]) : new Date(r.created_at).toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' })}</small></div>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          {more && <button type="button" className="btn ghost block" onClick={() => void loadHist(hist?.length || 0, Math.min(range, maxDays))}>{t('histMore')}</button>}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section>
