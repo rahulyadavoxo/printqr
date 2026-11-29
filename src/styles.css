@@ -3024,3 +3024,40 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .tg-overlay.again .tg-icon { display: none; }
 .tg-overlay.again .tg-title { font-size: 16px; margin: 0; }
 .tg-overlay.open .tg-card { position: relative; z-index: 1; }
+
+/* Android phone menu (app + Android web), user 2026-11-29 (print-menu.html): grouped cards, icon tile,
+   hint line, chevron. Only the middle changed; drawer head and foot are untouched. Text sizes kept. */
+@media (max-width: 1023.98px) {
+  .drawer-nav.drw2 { padding: 8px 12px 16px; scrollbar-width: none; }
+  .drawer-nav.drw2::-webkit-scrollbar { display: none; }
+  .drw2 .drawer-group { margin: 18px 0 0; }
+  .drw2 .drawer-group:first-child { margin-top: 8px; }
+  .drw2 .drawer-label { padding: 0 6px 8px; }
+  .drw2-list { background: #faf9f5; border-radius: 20px; box-shadow: 0 0 0 1px rgba(20, 23, 15, .08); overflow: hidden; }
+  .drw2-row { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 11px 12px;
+    border: 0; background: none; font: inherit; color: var(--c-ink); text-align: left; cursor: pointer;
+    transition: background-color .15s cubic-bezier(.22, 1, .36, 1); }
+  .menu-open .drw2-row { animation: drw2-rise .45s cubic-bezier(.22, 1, .36, 1) both; animation-delay: calc(.12s + var(--n, 0) * .04s); }
+  .drw2-row + .drw2-row::before { content: ""; position: absolute; left: 60px; right: 12px; top: 0; height: 1px; background: rgba(20, 23, 15, .08); }
+  .drw2-row:active, .drw2-row.on { background: #eaf6cf; }
+  .drw2-row.on::before, .drw2-row.on + .drw2-row::before { background: transparent; }
+  .drw2-row:focus-visible { outline: 2px solid #3f5d0f; outline-offset: -2px; border-radius: 16px; }
+  .drw2-ic { position: relative; flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+    background: #fff; box-shadow: 0 0 0 1px rgba(20, 23, 15, .08); color: #4d5147; transition: background-color .15s, color .15s; }
+  .drw2-row.on .drw2-ic { background: var(--c-lime, #a6e22e); color: #14170f; box-shadow: none; }
+  .drw2-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+    background: #dc2626; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 800; }
+  .drw2-tx { flex: 1; min-width: 0; display: block; }
+  .drw2-tx b { display: block; font-size: 17px; font-weight: 600; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drw2-tx small { display: block; margin-top: 1px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--c-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drw2-chev { flex: none; color: #a9aba1; }
+  .drw2-up { flex: none; height: 28px; padding: 0 12px; border-radius: 99px; background: var(--c-lime, #a6e22e); color: #14170f;
+    font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  [data-theme="dark"] .drw2-list { background: var(--c-surface-2); box-shadow: 0 0 0 1px var(--c-line); }
+  [data-theme="dark"] .drw2-row + .drw2-row::before { background: var(--c-line); }
+  [data-theme="dark"] .drw2-row:active, [data-theme="dark"] .drw2-row.on { background: var(--c-brand-100); }
+  [data-theme="dark"] .drw2-ic { background: var(--c-surface); box-shadow: 0 0 0 1px var(--c-line); color: var(--c-ink-2); }
+  [data-theme="dark"] .drw2-row.on .drw2-ic { background: #a6e22e; color: #0b1210; }
+}
+@keyframes drw2-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-open .drw2-row { animation: none; } }

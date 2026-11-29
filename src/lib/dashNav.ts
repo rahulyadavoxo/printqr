@@ -16,6 +16,12 @@ export const TABS: { id: Tab; label: Key; icon: string }[] = [
 /** Android app and Android web: bottom bar, left to right (Orders in the centre, Settings on the right). */
 export const BOTTOM: Tab[] = ['report', 'qr', 'orders', 'edit', 'settings']
 
+/** Android phone menu: the hint line under each item (plan has its own, with the plan name). */
+export const SUBS: Record<Tab, Key> = {
+  orders: 'navSubOrders', rates: 'navSubRates', qr: 'navSubQr', edit: 'navSubEdit',
+  report: 'navSubReport', settings: 'navSubSettings', plan: 'navSubPlan'
+}
+
 export const NAV: { group: Key; items: Tab[] }[] = [
   { group: 'navShop', items: ['orders', 'rates', 'qr', 'edit'] },
   { group: 'navBusiness', items: ['report', 'plan'] },

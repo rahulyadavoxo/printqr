@@ -22,7 +22,7 @@ import { LangToggle, LogoMark, TopBar, Wordmark } from '../components/TopBar'
 import { ThemePref, useTheme } from '../lib/theme'
 import Icon from '../components/Icon'
 import { ImageLightbox, isImageName, StoredImageThumb, ViewImg } from '../components/ImagePreview'
-import { BOTTOM, isTab, NAV, savedSidebar, SbMode, Tab, TABS } from '../lib/dashNav'
+import { BOTTOM, isTab, NAV, savedSidebar, SbMode, SUBS, Tab, TABS } from '../lib/dashNav'
 import { DashSkeleton, EditorSkel, OrdersSkel } from '../components/Skeletons'
 import { QrLoadBlock } from '../components/QrLoader'
 import { Period, startUpgrade, callFn, Tier, TIER_PRICES, yearlyOff } from '../lib/billing'
@@ -767,6 +767,17 @@ export default function Dashboard() {
   const current = TABS.find((x) => x.id === tab) || TABS[0]
   // Only below 1024px: at desktop width the bar is hidden (.m-only), so the drawer must keep every tab.
   const bottomNav = ON_ANDROID && !staff && narrow
+  // Android phone menu (app + Android web) uses the grouped-card rows (drw2); computer keeps the sidebar.
+  const rich = ON_ANDROID && narrow
+  let richN = 0
+  const richRow = (key: string, icon: string, label: string, sub: string, onClick: () => void, on = false, trail?: ReactNode, badge = 0) => (
+    <button key={key} type="button" className={`drw2-row${on ? ' on' : ''}`} style={{ '--n': richN++ } as CSSProperties}
+      aria-current={on ? 'page' : undefined} onClick={onClick}>
+      <span className="drw2-ic"><Icon name={icon} size={20} stroke={1.75} />{badge > 0 && <b className="drw2-badge" aria-hidden="true">{badge}</b>}</span>
+      <span className="drw2-tx"><b>{label}</b><small>{sub}</small></span>
+      {trail ?? <Icon name="chevr" size={16} className="drw2-chev" />}
+    </button>
+  )
   // Android phone: Settings is a grouped list; ?s=<key> opens one section as its own page (back button returns).
   const setSub = params.get('s')
   // Settings profile card: the signed-in account's email, else its phone (phone-OTP accounts)
@@ -853,55 +864,87 @@ export default function Dashboard() {
             <Icon name="x" size={24} />
           </button>
         </div>
-        <nav className="drawer-nav">
-          {nav_.map((g) => (
-            <div className="drawer-group" key={g.group}>
-              <div className="drawer-label">{t(g.group)}</div>
-              {g.items.map((id) => {
-                const x = TABS.find((y) => y.id === id)!
-                return (
-                  <button key={id} type="button" className={`drawer-item${tab === id ? ' on' : ''}${id === 'orders' && activeCount ? ' has-fold' : ''}`}
-                    aria-current={tab === id ? 'page' : undefined} title={t(x.label)} onClick={() => { go(id); if (sb === 'hover') setSbRest(true) }}>
-                    <Icon name={x.icon} size={22} />
-                    <span>{t(x.label)}</span>
-                    {id === 'orders' && !!activeCount && <FoldCorner n={activeCount} corner="tr" size={34} />}
-                    {id === 'orders' && !!activeCount && <b className="dock-badge" aria-hidden="true">{activeCount}</b>}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-          <div className="drawer-group">
-            {/* Computer: the lock lives in the top bar (popup), so the sidebar doesn't repeat it */}
-            <button type="button" className="drawer-item m-only" title={t('lockNow')} onClick={lockNow}>
-              <Icon name="lock" size={22} />
-              <span>{t('lockNow')}</span>
-            </button>
+        {rich ? (
+          /* Android phone (app + Android web): grouped cards with an icon tile, a hint line and a chevron.
+             Head and foot stay as they were (user 2026-11-29, print-menu.html). */
+          <nav className="drawer-nav drw2">
+            {nav_.map((g, gi) => (
+              <div className="drawer-group" key={g.group}>
+                <div className="drawer-label">{t(g.group)}</div>
+                <div className="drw2-list">
+                  {g.items.map((id) => {
+                    const x = TABS.find((y) => y.id === id)!
+                    const up = id === 'plan' && ready && !pro
+                    return richRow(id, x.icon, t(x.label), id === 'plan' ? t('navSubPlan', { plan: planLabel }) : t(SUBS[id]), () => go(id), tab === id,
+                      up ? <span className="drw2-up">{t('navUpgrade')}</span> : undefined,
+                      id === 'orders' && !!activeCount ? activeCount : 0)
+                  })}
+                  {gi === nav_.length - 1 && richRow('lock', 'lock', t('lockNow'), t('navSubLock'), lockNow)}
+                  {gi === nav_.length - 1 && staff && richRow('sec', 'shield', t('secTitle'), t('navSubSec'), () => { setMenu(false); setSecOpen(true) })}
+                </div>
+              </div>
+            ))}
             {staff && (
-              <button type="button" className="drawer-item" title={t('secTitle')} onClick={() => { setMenu(false); setSecOpen(true) }}>
-                <Icon name="shield" size={22} />
-                <span>{t('secTitle')}</span>
-              </button>
+              <div className="drawer-group"><div className="drw2-list">{richRow('logout', 'logout', t('logout'), t('navSubLogout'), logout)}</div></div>
             )}
-          </div>
-          {staff && (
+            {isAdmin && !staff && (
+              <div className="drawer-group">
+                <div className="drawer-label">{t('navAdmin')}</div>
+                <div className="drw2-list">{richRow('admin', 'shield', t('admTitle'), t('navSubAdmin'), () => { setMenu(false); nav('/admin') })}</div>
+              </div>
+            )}
+          </nav>
+        ) : (
+        <nav className="drawer-nav">
+            {nav_.map((g) => (
+              <div className="drawer-group" key={g.group}>
+                <div className="drawer-label">{t(g.group)}</div>
+                {g.items.map((id) => {
+                  const x = TABS.find((y) => y.id === id)!
+                  return (
+                    <button key={id} type="button" className={`drawer-item${tab === id ? ' on' : ''}${id === 'orders' && activeCount ? ' has-fold' : ''}`}
+                      aria-current={tab === id ? 'page' : undefined} title={t(x.label)} onClick={() => { go(id); if (sb === 'hover') setSbRest(true) }}>
+                      <Icon name={x.icon} size={22} />
+                      <span>{t(x.label)}</span>
+                      {id === 'orders' && !!activeCount && <FoldCorner n={activeCount} corner="tr" size={34} />}
+                      {id === 'orders' && !!activeCount && <b className="dock-badge" aria-hidden="true">{activeCount}</b>}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
             <div className="drawer-group">
-              <button type="button" className="drawer-item" onClick={logout}>
-                <Icon name="logout" size={22} />
-                <span>{t('logout')}</span>
+              {/* Computer: the lock lives in the top bar (popup), so the sidebar doesn't repeat it */}
+              <button type="button" className="drawer-item m-only" title={t('lockNow')} onClick={lockNow}>
+                <Icon name="lock" size={22} />
+                <span>{t('lockNow')}</span>
               </button>
+              {staff && (
+                <button type="button" className="drawer-item" title={t('secTitle')} onClick={() => { setMenu(false); setSecOpen(true) }}>
+                  <Icon name="shield" size={22} />
+                  <span>{t('secTitle')}</span>
+                </button>
+              )}
             </div>
-          )}
-          {isAdmin && !staff && (
-            <div className="drawer-group">
-              <div className="drawer-label">{t('admTitle')}</div>
-              <button type="button" className="drawer-item" onClick={() => { setMenu(false); nav('/admin') }}>
-                <Icon name="shield" size={22} />
-                <span>{t('admTitle')}</span>
-              </button>
-            </div>
-          )}
-        </nav>
+            {staff && (
+              <div className="drawer-group">
+                <button type="button" className="drawer-item" onClick={logout}>
+                  <Icon name="logout" size={22} />
+                  <span>{t('logout')}</span>
+                </button>
+              </div>
+            )}
+            {isAdmin && !staff && (
+              <div className="drawer-group">
+                <div className="drawer-label">{t('admTitle')}</div>
+                <button type="button" className="drawer-item" onClick={() => { setMenu(false); nav('/admin') }}>
+                  <Icon name="shield" size={22} />
+                  <span>{t('admTitle')}</span>
+                </button>
+              </div>
+            )}
+          </nav>
+        )}
         {/* Phone/tablet only (hidden at >=1024px): the original drawer footer */}
         <div className="drawer-foot m-only">
           <div className="drawer-foot-row">
