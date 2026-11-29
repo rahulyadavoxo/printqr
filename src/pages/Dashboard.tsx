@@ -1398,7 +1398,55 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       return printDirect(o, files, true)
     }
     if (desk && !autoPrintAllowed && files.length) setInfo(t('apLocked'))
+    // Website (no app), Pro / Plus: open the browser's print for each file right away. With Chrome started
+    // with --kiosk-printing it goes straight to the default printer with no print window.
+    if (!desk && !IN_APP && canPrint && autoPrintAllowed && !o.files_deleted && files.length) {
+      if (printingId || !(await claimForPrint(o))) return
+      return webPrint(files)
+    }
     return setStatus(o, 'printing')
+  }
+
+  /** Website: print order files through a hidden frame (PDF and images), one after another. */
+  async function webPrint(files: OrderFile[]) {
+    for (const f of files) {
+      const { data, error } = await supabase.storage.from('uploads').download(f.storage_path)
+      if (error || !data) { setErr(error ? te(error) : t('fileOpenFail')); return }
+      const pdf = /\.pdf$/i.test(f.file_name)
+      const fileUrl = URL.createObjectURL(pdf ? new Blob([data], { type: 'application/pdf' }) : data)
+      const n = Math.min(20, Math.max(1, f.copies || 1))
+      let frameUrl = fileUrl
+      if (!pdf) {
+        const imgs = Array.from({ length: n }, () => `<div class="p"><img src="${fileUrl}"></div>`).join('')
+        frameUrl = URL.createObjectURL(new Blob([`<!doctype html><html><head><style>@page{margin:8mm}html,body{margin:0}.p{height:100vh;display:flex;align-items:center;justify-content:center;page-break-after:always;break-after:page}.p:last-child{page-break-after:auto;break-after:auto}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body>${imgs}</body></html>`], { type: 'text/html' }))
+      }
+      // PDF: the browser prints one copy per print(), so print it `copies` times; images already repeat above.
+      for (let c = 0; c < (pdf ? n : 1); c++) {
+      const frame = document.createElement('iframe')
+      frame.setAttribute('aria-hidden', 'true')
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'
+      document.body.appendChild(frame)
+      await new Promise<void>((resolve) => {
+        let fired = false
+        const go = () => {
+          if (fired) return
+          fired = true
+          window.setTimeout(() => {
+            try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { window.open(fileUrl, '_blank') }
+            resolve()
+          }, pdf ? 1200 : 400)
+        }
+        frame.onload = go
+        window.setTimeout(go, 8000)
+        frame.src = frameUrl
+      })
+      window.setTimeout(() => frame.remove(), 120000)
+      }
+      window.setTimeout(() => {
+        URL.revokeObjectURL(fileUrl)
+        if (frameUrl !== fileUrl) URL.revokeObjectURL(frameUrl)
+      }, 125000)
+    }
   }
 
   async function downloadFile(path: string, name: string) {
