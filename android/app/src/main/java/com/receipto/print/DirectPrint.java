@@ -519,37 +519,78 @@ final class DirectPrint {
         int copiesAttr = j.copies;
         if (maxCopies < j.copies) { copiesAttr = 1; sends = j.copies; }
 
+        boolean urf = formats.contains("image/urf");
+        List<String> pwgTypes = caps.list("pwg-raster-document-type-supported");
+        boolean pwgRgbOk = pwgTypes.contains("srgb_8");
+        boolean pwgGrayOk = pwgTypes.isEmpty() || pwgTypes.contains("sgray_8");
+        final boolean pwgRgb = (j.color && pwgRgbOk) || (!pwgGrayOk && !pwgTypes.contains("black_1") && pwgRgbOk);
+        final boolean pwgBlack1 = !pwgRgb && !pwgGrayOk && pwgTypes.contains("black_1");
+        final int pwgDpi = caps.pwgDpi();
+        List<String> urfCaps = caps.list("urf-supported");
+        final boolean urfRgb = urfCaps.contains("SRGB24") && (j.color || !urfCaps.contains("W8"));
+        final int urfDpi = urfDpi(urfCaps);
+        final int copiesF = copiesAttr;
+
+        // Formats to try, best first. Some printers list a format but still refuse the job (or one of
+        // its options): then the same format goes again with only the basic options, then the next one.
+        List<Try> tries = new ArrayList<>();
+        if (j.isPdf() && pdf && (j.pages.isEmpty() || rangesOk))
+            tries.add(min -> sendJob(link, uri, caps, j, "application/pdf", copiesF, true, min, out -> copy(file, out)));
+        if (!j.isPdf() && jpeg) {
+            final byte[] data = j.ext.equals("jpg") || j.ext.equals("jpeg") ? null : toJpeg(file);
+            tries.add(min -> sendJob(link, uri, caps, j, "image/jpeg", copiesF, false, min, out -> {
+                if (data == null) copy(file, out); else out.write(data);
+            }));
+        }
+        if (pwg) tries.add(min -> sendJob(link, uri, caps, j, "image/pwg-raster", copiesF, false, min,
+            out -> Raster.pages(file, j, pwgDpi, pwgRgb, new Raster.PwgSink(out, pwgDpi, pwgRgb, j.duplex, false, pwgBlack1))));
+        if (urf) tries.add(min -> sendJob(link, uri, caps, j, "image/urf", copiesF, false, min,
+            out -> Raster.pages(file, j, urfDpi, urfRgb, new Raster.PwgSink(out, urfDpi, urfRgb, j.duplex, true, false))));
+        if (pdf) tries.add(min -> sendJob(link, uri, caps, j, "application/pdf", copiesF, false, min,
+            out -> Raster.pages(file, j, 200, true, new Raster.PdfSink(out))));
+        if (tries.isEmpty()) throw new PrintError("unsupported_printer");
+
         for (int s = 0; s < sends; s++) {
-            if (j.isPdf() && pdf && (j.pages.isEmpty() || rangesOk)) {
-                sendJob(link, uri, caps, j, "application/pdf", copiesAttr, true, out -> copy(file, out));
-            } else if (!j.isPdf() && jpeg && (j.ext.equals("jpg") || !pwg)) {
-                byte[] data = j.ext.equals("jpg") ? null : toJpeg(file);
-                sendJob(link, uri, caps, j, "image/jpeg", copiesAttr, false, out -> {
-                    if (data == null) copy(file, out); else out.write(data);
-                });
-            } else if (pwg) {
-                int dpi = caps.pwgDpi();
-                boolean colorOk = caps.list("pwg-raster-document-type-supported").contains("srgb_8");
-                final boolean rgb = j.color && colorOk;
-                sendJob(link, uri, caps, j, "image/pwg-raster", copiesAttr, false,
-                    out -> Raster.pages(file, j, dpi, rgb, new Raster.PwgSink(out, dpi, rgb, j.duplex)));
-            } else if (pdf) {
-                // The printer takes only PDF: draw the chosen pages (or the photo) into a new PDF.
-                sendJob(link, uri, caps, j, "application/pdf", copiesAttr, false,
-                    out -> Raster.pages(file, j, 200, true, new Raster.PdfSink(out)));
-            } else {
-                throw new PrintError("unsupported_printer");
+            PrintError last = null;
+            for (Try t : tries) {
+                last = null;
+                try { t.run(false); break; } catch (PrintError e) {
+                    if (!"unsupported_printer".equals(e.getMessage())) throw e;
+                }
+                try { t.run(true); break; } catch (PrintError e) {
+                    if (!"unsupported_printer".equals(e.getMessage())) throw e;
+                    last = e;
+                }
+            }
+            if (last != null) throw last;
+        }
+    }
+
+    interface Try { void run(boolean minimal) throws Exception; }
+
+    /** Apple raster resolution from urf-supported ("RS300-600"): the one closest to 300 dpi. */
+    private static int urfDpi(List<String> urfCaps) {
+        int best = 0;
+        for (String c : urfCaps) {
+            if (!c.startsWith("RS")) continue;
+            for (String v : c.substring(2).split("-")) {
+                try {
+                    int d = Integer.parseInt(v.trim());
+                    if (best == 0 || Math.abs(d - 300) < Math.abs(best - 300)) best = d;
+                } catch (NumberFormatException ignored) { }
             }
         }
+        return best == 0 ? 300 : best;
     }
 
     interface Body { void write(OutputStream out) throws Exception; }
 
-    private void sendJob(Link link, String uri, Ipp.Response caps, Job j, String format, int copies, boolean ranges, Body body) throws Exception {
+    private void sendJob(Link link, String uri, Ipp.Response caps, Job j, String format, int copies, boolean ranges, boolean minimal, Body body) throws Exception {
         Ipp.Writer w = Ipp.start(0x0002, uri, j.name);
         w.kw(0x49, "document-format", format);
         w.group(0x02);
         if (copies > 1) w.integer("copies", copies);
+        if (!minimal) {
         List<String> sides = caps.list("sides-supported");
         if (sides.contains("two-sided-long-edge") || sides.contains("one-sided"))
             w.kw(0x44, "sides", j.duplex && sides.contains("two-sided-long-edge") ? "two-sided-long-edge" : "one-sided");
@@ -558,8 +599,9 @@ final class DirectPrint {
         List<String> scaling = caps.list("print-scaling-supported");
         String sc = j.exact() ? "none" : "fit";
         if (scaling.contains(sc)) w.kw(0x44, "print-scaling", sc);
-        if (caps.list("media-supported").contains("iso_a4_210x297mm") && !format.equals("image/pwg-raster"))
+        if (caps.list("media-supported").contains("iso_a4_210x297mm") && !format.equals("image/pwg-raster") && !format.equals("image/urf"))
             w.kw(0x44, "media", "iso_a4_210x297mm");
+        }
         if (ranges && !j.pages.isEmpty()) w.ranges("page-ranges", j.pages);
         w.end();
         Ipp.Response r = link.post(Uri.path(uri), w.bytes(), body);
@@ -653,7 +695,7 @@ final class DirectPrint {
                     if (cmd.contains("PDF") && j.isPdf() && j.pages.isEmpty()) {
                         copy(file, out);
                     } else if (cmd.contains("PWG")) {
-                        Raster.pages(file, j, 300, j.color, new Raster.PwgSink(out, 300, j.color, j.duplex));
+                        Raster.pages(file, j, 300, j.color, new Raster.PwgSink(out, 300, j.color, j.duplex, false, false));
                     } else if (cmd.contains("PCL") || cmd.isEmpty()) {
                         Raster.pages(file, j, 300, false, new Raster.PclSink(out, j.duplex));
                     } else {
@@ -1152,17 +1194,68 @@ final class DirectPrint {
         static final class PwgSink implements Sink {
             final OutputStream out;
             final int dpi;
-            final boolean rgb, duplex;
+            final boolean rgb, duplex, urf, black1;
             boolean started;
+            private static final int[] BAYER = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
-            PwgSink(OutputStream out, int dpi, boolean rgb, boolean duplex) {
-                this.out = out; this.dpi = dpi; this.rgb = rgb; this.duplex = duplex;
+            /** urf: Apple raster (AirPrint) instead of PWG raster. black1: PWG 1-bit black (dithered). */
+            PwgSink(OutputStream out, int dpi, boolean rgb, boolean duplex, boolean urf, boolean black1) {
+                this.out = out; this.dpi = dpi; this.rgb = rgb; this.duplex = duplex; this.urf = urf; this.black1 = black1 && !urf && !rgb;
             }
 
             @Override
             public void page(Bitmap b, int index, int total) throws IOException {
-                if (!started) { out.write("RaS2".getBytes(StandardCharsets.US_ASCII)); started = true; }
                 int w = b.getWidth(), h = b.getHeight(), bpp = rgb ? 3 : 1;
+                int lineLen = black1 ? (w + 7) / 8 : w * bpp;
+                if (!started) {
+                    if (urf) {
+                        byte[] fh = new byte[12];
+                        str(fh, 0, "UNIRAST");
+                        int32(fh, 8, total);
+                        out.write(fh);
+                    } else out.write("RaS2".getBytes(StandardCharsets.US_ASCII));
+                    started = true;
+                }
+                if (urf) {
+                    byte[] ph = new byte[32];
+                    ph[0] = (byte) (8 * bpp);          // bits per pixel
+                    ph[1] = (byte) (rgb ? 1 : 0);      // 1 sRGB, 0 sGray
+                    ph[2] = (byte) (duplex ? 3 : 1);   // 1 one-sided, 3 long edge
+                    ph[3] = 4;                         // normal quality
+                    int32(ph, 12, w);
+                    int32(ph, 16, h);
+                    int32(ph, 20, dpi);
+                    out.write(ph);
+                } else writePwgHeader(w, h, bpp, lineLen, total);
+                int[] px = new int[w];
+                byte[] line = new byte[lineLen], prev = null;
+                int unit = black1 ? 1 : bpp;
+                ByteArrayOutputStream enc = new ByteArrayOutputStream(lineLen + 64);
+                int repeat = 0;
+                for (int y = 0; y < h; y++) {
+                    b.getPixels(px, 0, w, 0, y, w, 1);
+                    if (black1) java.util.Arrays.fill(line, (byte) 0);
+                    for (int x = 0; x < w; x++) {
+                        int c = px[x];
+                        int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, bl = c & 0xff;
+                        if (rgb) { line[x * 3] = (byte) r; line[x * 3 + 1] = (byte) g; line[x * 3 + 2] = (byte) bl; }
+                        else if (black1) {
+                            int lum = (r * 299 + g * 587 + bl * 114) / 1000;
+                            if (lum < BAYER[((y & 3) << 2) | (x & 3)] * 16 + 8) line[x >> 3] |= (byte) (0x80 >> (x & 7));
+                        }
+                        else line[x] = (byte) ((r * 299 + g * 587 + bl * 114) / 1000);
+                    }
+                    if (prev != null && repeat < 255 && java.util.Arrays.equals(prev, line)) { repeat++; continue; }
+                    if (prev != null) emitLine(enc, prev, repeat, unit);
+                    prev = line.clone();
+                    repeat = 0;
+                    if (enc.size() > 1 << 20) { enc.writeTo(out); enc.reset(); }
+                }
+                if (prev != null) emitLine(enc, prev, repeat, unit);
+                enc.writeTo(out);
+            }
+
+            private void writePwgHeader(int w, int h, int bpp, int lineLen, int total) throws IOException {
                 byte[] hd = new byte[1796];
                 str(hd, 0, "PwgRaster");
                 int32(hd, 272, duplex ? 1 : 0);
@@ -1173,11 +1266,11 @@ final class DirectPrint {
                 int32(hd, 356, 842);
                 int32(hd, 372, w);
                 int32(hd, 376, h);
-                int32(hd, 384, 8);
-                int32(hd, 388, 8 * bpp);
-                int32(hd, 392, w * bpp);
+                int32(hd, 384, black1 ? 1 : 8);
+                int32(hd, 388, black1 ? 1 : 8 * bpp);
+                int32(hd, 392, lineLen);
                 int32(hd, 396, 0);
-                int32(hd, 400, rgb ? 19 : 18);
+                int32(hd, 400, black1 ? 3 : rgb ? 19 : 18);
                 int32(hd, 420, bpp);
                 int32(hd, 452, total);       // TotalPageCount
                 int32(hd, 456, 1);           // CrossFeedTransform
@@ -1187,26 +1280,6 @@ final class DirectPrint {
                 int32(hd, 480, 0xFFFFFF);    // AlternatePrimary (white)
                 str(hd, 1732, "iso_a4_210x297mm");
                 out.write(hd);
-                int[] px = new int[w];
-                byte[] line = new byte[w * bpp], prev = null;
-                ByteArrayOutputStream enc = new ByteArrayOutputStream(w * bpp + 64);
-                int repeat = 0;
-                for (int y = 0; y < h; y++) {
-                    b.getPixels(px, 0, w, 0, y, w, 1);
-                    for (int x = 0; x < w; x++) {
-                        int c = px[x];
-                        int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, bl = c & 0xff;
-                        if (rgb) { line[x * 3] = (byte) r; line[x * 3 + 1] = (byte) g; line[x * 3 + 2] = (byte) bl; }
-                        else line[x] = (byte) ((r * 299 + g * 587 + bl * 114) / 1000);
-                    }
-                    if (prev != null && repeat < 255 && java.util.Arrays.equals(prev, line)) { repeat++; continue; }
-                    if (prev != null) emitLine(enc, prev, repeat, bpp);
-                    prev = line.clone();
-                    repeat = 0;
-                    if (enc.size() > 1 << 20) { enc.writeTo(out); enc.reset(); }
-                }
-                if (prev != null) emitLine(enc, prev, repeat, bpp);
-                enc.writeTo(out);
             }
 
             private static void emitLine(ByteArrayOutputStream o, byte[] line, int repeat, int bpp) {
