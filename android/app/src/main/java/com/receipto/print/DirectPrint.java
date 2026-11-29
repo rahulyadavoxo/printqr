@@ -23,6 +23,7 @@ import android.hardware.usb.UsbManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
@@ -86,6 +87,60 @@ final class DirectPrint {
         this.act = act;
         this.done = done;
         cm = (ConnectivityManager) act.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        startNetSwitch();
+    }
+
+    /*
+     * Phone joined to a printer's own Wi-Fi (no internet): many phones keep that Wi-Fi as the default
+     * network, so the app goes offline. While the joined Wi-Fi has no working internet we bring up mobile
+     * data and send the app's own traffic over it (bindProcessToNetwork); printer sockets stay on Wi-Fi
+     * because printerSocket() binds them there. When Wi-Fi has internet again (or is gone) we let go.
+     */
+    private ConnectivityManager.NetworkCallback wifiCb, cellCb;
+    private volatile Network cell;
+
+    private void startNetSwitch() {
+        ConnectivityManager c = cm;
+        if (c == null || Build.VERSION.SDK_INT < 23) return;
+        try {
+            wifiCb = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) { recheckNet(); }
+                @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities nc) { recheckNet(); }
+                @Override public void onLost(Network n) { recheckNet(); }
+            };
+            c.registerNetworkCallback(new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCb);
+        } catch (Exception ignored) { wifiCb = null; }
+    }
+
+    private synchronized void recheckNet() {
+        ConnectivityManager c = cm;
+        if (c == null) return;
+        try {
+            Network w = wifiNet();
+            NetworkCapabilities nc = w == null ? null : c.getNetworkCapabilities(w);
+            boolean wifiNoInternet = nc != null && !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            if (wifiNoInternet) {
+                if (cellCb == null) {
+                    cellCb = new ConnectivityManager.NetworkCallback() {
+                        @Override public void onAvailable(Network n) { cell = n; try { cm.bindProcessToNetwork(n); } catch (Exception ignored) { } }
+                        @Override public void onLost(Network n) { if (n.equals(cell)) { cell = null; try { cm.bindProcessToNetwork(null); } catch (Exception ignored) { } } }
+                    };
+                    c.requestNetwork(new NetworkRequest.Builder()
+                        .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cellCb);
+                } else if (cell != null) c.bindProcessToNetwork(cell);
+            } else releaseCell();
+        } catch (Exception ignored) { }
+    }
+
+    private synchronized void releaseCell() {
+        ConnectivityManager c = cm;
+        if (c == null) return;
+        try { c.bindProcessToNetwork(null); } catch (Exception ignored) { }
+        if (cellCb != null) { try { c.unregisterNetworkCallback(cellCb); } catch (Exception ignored) { } }
+        cellCb = null;
+        cell = null;
     }
 
     /*
@@ -125,7 +180,12 @@ final class DirectPrint {
         }
     }
 
-    void shutdown() { pool.shutdownNow(); }
+    void shutdown() {
+        pool.shutdownNow();
+        releaseCell();
+        if (wifiCb != null && cm != null) { try { cm.unregisterNetworkCallback(wifiCb); } catch (Exception ignored) { } }
+        wifiCb = null;
+    }
 
     /* ------------------------------------------------------------------ */
     /* Printer list */
