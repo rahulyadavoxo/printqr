@@ -878,7 +878,7 @@ export default function Dashboard() {
           /* Android phone (app + Android web): grouped cards with an icon tile, a hint line and a chevron.
              Head and foot stay as they were (user 2026-11-29, print-menu.html). */
           <nav className="drawer-nav drw2">
-            {nav_.map((g, gi) => (
+            {nav_.map((g) => (
               <div className="drawer-group" key={g.group}>
                 <div className="drawer-label">{t(g.group)}</div>
                 <div className="drw2-list">
@@ -889,12 +889,18 @@ export default function Dashboard() {
                       up ? <span className="drw2-up">{t('navUpgrade')}</span> : undefined,
                       id === 'orders' && !!activeCount ? activeCount : 0)
                   })}
-                  {gi === nav_.length - 1 && hasPrinterApi && !staff && richRow('printers', 'orders', t('dpMenu'), t('navSubPrinters'), openPrinters)}
-                  {gi === nav_.length - 1 && richRow('lock', 'lock', t('lockNow'), t('navSubLock'), lockNow)}
-                  {gi === nav_.length - 1 && staff && richRow('sec', 'shield', t('secTitle'), t('navSubSec'), () => { setMenu(false); setSecOpen(true) })}
                 </div>
               </div>
             ))}
+            {/* Device tools get their own group (user 2026-11-29: not under Business) */}
+            <div className="drawer-group">
+              <div className="drawer-label">{t('navApp')}</div>
+              <div className="drw2-list">
+                {hasPrinterApi && !staff && richRow('printers', 'orders', t('dpMenu'), t('navSubPrinters'), openPrinters)}
+                {richRow('lock', 'lock', t('lockNow'), t('navSubLock'), lockNow)}
+                {staff && richRow('sec', 'shield', t('secTitle'), t('navSubSec'), () => { setMenu(false); setSecOpen(true) })}
+              </div>
+            </div>
             {staff && (
               <div className="drawer-group"><div className="drw2-list">{richRow('logout', 'logout', t('logout'), t('navSubLogout'), logout)}</div></div>
             )}
