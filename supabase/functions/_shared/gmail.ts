@@ -133,30 +133,6 @@ export type LayoutOpts = {
   lang?: MailLang
 }
 
-const SIGN: Record<MailLang, { name: string; role: string; reply: string }> = {
-  en: { name: 'Team PrintQR', role: 'Print by Receipto · Shop support', reply: 'Reply to this email' },
-  hi: { name: 'टीम PrintQR', role: 'Print by Receipto · दुकान सहायता', reply: 'इस ईमेल का जवाब दें' }
-}
-
-/** Email signature card at the end of every mail (like a HubSpot signature): badge, name, role, website + reply mail. */
-function signature(lang: MailLang): string {
-  const g = SIGN[lang]
-  const mail = (Deno.env.get('GMAIL_SENDER') || '').trim()
-  const row = (ico: string, html: string) => `<tr><td style="padding:2px 8px 2px 0;font-size:12px;color:${BRAND};vertical-align:top">${ico}</td><td style="padding:2px 0;font-size:13px;line-height:1.5">${html}</td></tr>`
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:28px 0 0;border-top:1px solid #e7eadf"><tr><td style="padding-top:22px">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="vertical-align:top;padding-right:16px"><div style="width:56px;height:56px;line-height:56px;border-radius:28px;background:${INK};color:${LIME};font-family:${FONT};font-size:19px;font-weight:800;text-align:center">PQ</div></td>
-<td style="vertical-align:top;border-left:3px solid ${LIME};padding-left:14px;font-family:${FONT}">
-  <div style="font-size:16px;font-weight:800;color:${INK};line-height:1.3">${esc(g.name)}</div>
-  <div style="font-size:13px;color:#5d6857;padding:2px 0 8px">${esc(g.role)}</div>
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-  ${row('&#9673;', `<a href="${SITE_URL}" style="color:#2b3427;text-decoration:none">print.receipto.in</a>`)}
-  ${mail ? row('&#9993;', `<a href="mailto:${esc(mail)}" style="color:#2b3427;text-decoration:none">${esc(mail)}</a> <span style="color:#7b8574">· ${esc(g.reply)}</span>`) : ''}
-  </table>
-</td></tr></table>
-</td></tr></table>`
-}
-
 const FOOT: Record<MailLang, { tag: string; why: string; lang: string }> = {
   en: {
     tag: 'Scan the QR, send the file, collect the print.',
@@ -202,7 +178,6 @@ export function layout(title: string, bodyHtml: string, opts: LayoutOpts = {}): 
 
 <tr><td style="padding:32px;font-family:${FONT};font-size:16px;line-height:1.65;color:#2b3427">
 ${bodyHtml}
-${signature(lang)}
 </td></tr>
 
 <tr><td style="padding:18px 32px 22px;background:#f7f8f3;border-top:1px solid #e7eadf;font-family:${FONT};font-size:12px;line-height:1.6;color:#7b8574">
