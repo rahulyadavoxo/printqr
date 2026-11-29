@@ -20,6 +20,9 @@ import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
@@ -36,6 +39,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
@@ -81,6 +85,44 @@ final class DirectPrint {
     DirectPrint(Activity act, Done done) {
         this.act = act;
         this.done = done;
+        cm = (ConnectivityManager) act.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+    }
+
+    /*
+     * Printer traffic always goes over Wi-Fi, even when that Wi-Fi has no internet (the printer's own
+     * Wi-Fi Direct / hotspot network). Android then keeps the app's internet on mobile data, so orders
+     * keep coming in while the phone stays joined to the printer.
+     */
+    private static volatile ConnectivityManager cm;
+
+    static Network wifiNet() {
+        ConnectivityManager c = cm;
+        if (c == null) return null;
+        try {
+            for (Network n : c.getAllNetworks()) {
+                NetworkCapabilities nc = c.getNetworkCapabilities(n);
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return n;
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Connects a socket to the printer over Wi-Fi when the phone is on Wi-Fi, else over the default network. */
+    static Socket printerSocket(String host, int port, int timeoutMs) throws IOException {
+        Network w = wifiNet();
+        Socket s = new Socket();
+        try {
+            InetAddress a;
+            if (w != null) {
+                try { w.bindSocket(s); } catch (Exception ignored) { }
+                a = w.getByName(host);
+            } else a = InetAddress.getByName(host);
+            s.connect(new InetSocketAddress(a, port), timeoutMs);
+            return s;
+        } catch (IOException e) {
+            try { s.close(); } catch (Exception ignored) { }
+            throw e;
+        }
     }
 
     void shutdown() { pool.shutdownNow(); }
@@ -127,7 +169,7 @@ final class DirectPrint {
             }
             JSONObject found = null;
             boolean up;
-            try (Socket s = new Socket()) { s.connect(new InetSocketAddress(host, port), 4000); up = true; } catch (Exception e) { up = false; }
+            try (Socket s = printerSocket(host, port, 4000)) { up = true; } catch (Exception e) { up = false; }
             if (up) for (String path : new String[]{"ipp/print", "ipp/printer", "ipp", "printers/ipp", ""}) {
                 found = probeUri("ipp://" + host + ":" + port + "/" + path);
                 if (found != null) break;
@@ -604,8 +646,7 @@ final class DirectPrint {
 
         @Override
         public Ipp.Response post(String path, byte[] head, Body body) throws Exception {
-            try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(host, port), 5000);
+            try (Socket s = printerSocket(host, port, 5000)) {
                 s.setSoTimeout(body == null ? 8000 : 120000);
                 return Http.post(s.getOutputStream(), s.getInputStream(), host + ":" + port, path, head, body);
             } catch (IOException e) {
