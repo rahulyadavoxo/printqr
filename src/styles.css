@@ -3144,3 +3144,8 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .dp-ip { display: flex; gap: 8px; width: 100%; }
 .dp-ip input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--c-line-2); border-radius: 10px; background: var(--c-surface); color: var(--c-ink); font: inherit; }
 .dp-hint { width: 100%; margin: 0; }
+
+/* Printers popup (Android app menu row / Windows app top-right button) */
+.dp-pop-body { display: grid; gap: 12px; padding: 14px 16px 18px; }
+.dp-pop-body .counter-filter { margin: 0; }
+.dp-pop-body .dp-android { margin: 0; }

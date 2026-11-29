@@ -502,6 +502,9 @@ export default function Dashboard() {
   // Shop PC app lock (PIN + idle timeout, this device only). The dashboard stays mounted under the lock.
   const appLock = useAppLock(session?.user.id)
   const [secOpen, setSecOpen] = useState(false)
+  // Printer connection (Android app menu row, Windows app top-right button) opens as a popup on Orders.
+  const [printersOpen, setPrintersOpen] = useState(false)
+  const hasPrinterApi = !!desktopApi()
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = rootRef.current
@@ -792,6 +795,7 @@ export default function Dashboard() {
     setParams({ tab: id })
     window.scrollTo(0, 0)
   }
+  const openPrinters = () => { setMenu(false); if (tab !== 'orders') setParams({ tab: 'orders' }); setPrintersOpen(true) }
   // Lock now; with no PIN yet, open the App lock settings instead.
   const lockNow = () => {
     setMenu(false)
@@ -840,6 +844,11 @@ export default function Dashboard() {
           </div>
           <div className="bar-actions d-only">
             {!staff && openToggle}
+            {hasPrinterApi && (
+              <button type="button" className="bar-btn printers-btn" onClick={openPrinters} title={t('dpMenu')} aria-label={t('dpMenu')} aria-haspopup="dialog">
+                <Icon name="orders" size={18} />
+              </button>
+            )}
             {!IN_APP && <NotifyMenu active={activeCount ?? 0} paperLow={!!paperLow} paperN={Number(shop.paper_sheets)} blocked={!!shop.blocked} onGo={go} onHelp={staff ? undefined : () => setHelpOpen(true)} />}
             {session && <LockMenu uid={session.user.id} enabled={appLock.enabled} onLock={appLock.lock} />}
             <LangMenu />
@@ -879,6 +888,7 @@ export default function Dashboard() {
                       up ? <span className="drw2-up">{t('navUpgrade')}</span> : undefined,
                       id === 'orders' && !!activeCount ? activeCount : 0)
                   })}
+                  {gi === nav_.length - 1 && hasPrinterApi && !staff && richRow('printers', 'orders', t('dpMenu'), t('navSubPrinters'), openPrinters)}
                   {gi === nav_.length - 1 && richRow('lock', 'lock', t('lockNow'), t('navSubLock'), lockNow)}
                   {gi === nav_.length - 1 && staff && richRow('sec', 'shield', t('secTitle'), t('navSubSec'), () => { setMenu(false); setSecOpen(true) })}
                 </div>
@@ -998,7 +1008,7 @@ export default function Dashboard() {
             <button type="button" className="btn small" onClick={() => go('settings')}>{t('paperUpdate')}</button>
           </div>
         )}
-        {tab === 'orders' && <Orders shop={shop} counters={counters} onCount={setActiveCount} autoPrintAllowed={!ready || pro} onUpgrade={staff ? undefined : goPlan} onPaper={() => void refreshPaper(shop.id)} />}
+        {tab === 'orders' && <Orders shop={shop} counters={counters} onCount={setActiveCount} autoPrintAllowed={!ready || pro} onUpgrade={staff ? undefined : goPlan} onPaper={() => void refreshPaper(shop.id)} printersOpen={printersOpen} onPrintersClose={() => setPrintersOpen(false)} />}
         {ready && !plus && !staff && tab === 'orders' && <AdSlot className="dash-ad" />}
         {tab === 'rates' && <RatesTab shop={shop} v2={v2} passportLocked={free} onUpgrade={goPlan} onSaved={setShop} />}
         {tab === 'qr' && (
@@ -1117,8 +1127,8 @@ function matchesCounter(o: Order, filter: string) {
   return o.counter_id === filter
 }
 
-function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = false, onUpgrade, onPaper }: {
-  shop: Shop; counters: Counter[]; onCount?: (n: number) => void; canPrint?: boolean
+function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = false, onUpgrade, onPaper, printersOpen = false, onPrintersClose }: {
+  shop: Shop; counters: Counter[]; onCount?: (n: number) => void; canPrint?: boolean; printersOpen?: boolean; onPrintersClose?: () => void
   /** Auto-print new orders (Windows app) is Pro / Plus; manual direct print is free. */
   autoPrintAllowed?: boolean
   onUpgrade?: () => void
@@ -1428,27 +1438,40 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       {err && <p className="notice error" role="alert"><Icon name="alert" size={18} /> <span>{err}</span></p>}
       {newNote && <p className="notice success new-order-note" role="status"><Icon name="bell" size={18} /> <span>{newNote}</span></p>}
       {info && <p className="notice success" role="status"><Icon name="printer" size={18} /> <span>{info}</span></p>}
-      {desk && printers.length > 0 && (
-        <div className="counter-filter">
-          <label className="small muted" htmlFor="printer-pick">{t('dpPrinter')}</label>
-          <select id="printer-pick" value={printer} onChange={(e) => { setPrinterState(e.target.value); savePrinter(e.target.value) }}>
-            <option value="">{t('dpDefaultPrinter')}{(() => { const d = printers.find((p) => p.isDefault); return d ? ` (${d.displayName})` : '' })()}</option>
-            {printers.map((p) => <option key={p.name} value={p.name}>{p.displayName}</option>)}
-          </select>
-        </div>
-      )}
-      {desk?.android && (
-        <div className="dp-android">
-          {printers.length === 0 && <span className="small muted">{scanning ? t('dpFinding') : t('dpNoneFound')}</span>}
-          <button type="button" className="btn small" onClick={scan} disabled={scanning}><Icon name="rotate" size={16} /> {t('dpRefresh')}</button>
-          <button type="button" className="btn small" onClick={() => setIpOpen((v) => !v)} aria-expanded={ipOpen}><Icon name="wifi" size={16} /> {t('dpAddIp')}</button>
-          {ipOpen && (
-            <form className="dp-ip" onSubmit={addIp}>
-              <input inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('dpAddIp')} />
-              <button type="submit" className="btn small primary" disabled={ipBusy || !ip.trim()}>{ipBusy ? t('pleaseWait') : t('dpAdd')}</button>
-            </form>
-          )}
-          {(printers.length === 0 || ipOpen) && <p className="small muted dp-hint">{t('dpAndroidHint')}</p>}
+      {desk && printersOpen && (
+        <div className="adm-notif-back help-pop-back no-print" onClick={onPrintersClose}>
+          <div className="adm-notif help-pop dp-pop" role="dialog" aria-modal="true" aria-label={t('dpMenu')} onClick={(e) => e.stopPropagation()}>
+            <div className="adm-notif-head">
+              <b>{t('dpMenu')}</b>
+              <button type="button" className="menu-btn" onClick={onPrintersClose} aria-label={t('close')}><Icon name="x" size={20} /></button>
+            </div>
+            <div className="help-pop-body dp-pop-body">
+            {desk && printers.length > 0 && (
+              <div className="counter-filter">
+                <label className="small muted" htmlFor="printer-pick">{t('dpPrinter')}</label>
+                <select id="printer-pick" value={printer} onChange={(e) => { setPrinterState(e.target.value); savePrinter(e.target.value) }}>
+                  <option value="">{t('dpDefaultPrinter')}{(() => { const d = printers.find((p) => p.isDefault); return d ? ` (${d.displayName})` : '' })()}</option>
+                  {printers.map((p) => <option key={p.name} value={p.name}>{p.displayName}</option>)}
+                </select>
+              </div>
+            )}
+            {desk?.android && (
+              <div className="dp-android">
+                {printers.length === 0 && <span className="small muted">{scanning ? t('dpFinding') : t('dpNoneFound')}</span>}
+                <button type="button" className="btn small" onClick={scan} disabled={scanning}><Icon name="rotate" size={16} /> {t('dpRefresh')}</button>
+                <button type="button" className="btn small" onClick={() => setIpOpen((v) => !v)} aria-expanded={ipOpen}><Icon name="wifi" size={16} /> {t('dpAddIp')}</button>
+                {ipOpen && (
+                  <form className="dp-ip" onSubmit={addIp}>
+                    <input inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('dpAddIp')} />
+                    <button type="submit" className="btn small primary" disabled={ipBusy || !ip.trim()}>{ipBusy ? t('pleaseWait') : t('dpAdd')}</button>
+                  </form>
+                )}
+                {(printers.length === 0 || ipOpen) && <p className="small muted dp-hint">{t('dpAndroidHint')}</p>}
+              </div>
+            )}
+              {!desk.android && printers.length === 0 && <p className="small muted">{t('dpNoneFound')}</p>}
+            </div>
+          </div>
         </div>
       )}
       {counters.length > 0 && (
