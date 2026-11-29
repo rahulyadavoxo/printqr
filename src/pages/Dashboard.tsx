@@ -2528,7 +2528,8 @@ function Report({ shop, onUpgrade, v2, onQr }: { shop: Shop; onUpgrade: () => vo
           )}
           {histErr && <p className="notice error">{histErr}</p>}
           {!hist && !histErr && <QrLoadBlock small />}
-          {hist && !hist.length && (
+          {/* While a locked range's upgrade card shows, the empty state stays hidden (user 2026-11-29) */}
+          {hist && !hist.length && !locked && (
             <div className="ern-empty">
               <svg className="ern-rc" viewBox="0 0 64 76" fill="none" aria-hidden="true"><path d="M6 2h52v66l-6.5-5-6.5 5-6.5-5-6.5 5-6.5-5-6.5 5-6.5-5L6 68z" fill="var(--ern-paper)" stroke="var(--ern-hair2)" strokeWidth="1.5" /><path d="M16 16h32M16 26h32M16 36h20" stroke="var(--ern-hair2)" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 5" /><circle cx="46" cy="50" r="7" fill="#a6e22e" /></svg>
               <b>{t('ernEmpty', { n: rangeLabel })}</b>
