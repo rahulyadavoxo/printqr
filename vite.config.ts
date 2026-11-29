@@ -37,7 +37,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Path routes (/s/shop, /dashboard) open the cached app shell; real files (sitemap.xml, robots.txt, ads.txt) don't
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/rest\//, /^\/storage\//, /\/[^/?]+\.[a-z0-9]+$/i]
+        navigateFallbackDenylist: [/^\/desktop-auth/, /^\/rest\//, /^\/storage\//, /\/[^/?]+\.[a-z0-9]+$/i]
       }
     })
   ]

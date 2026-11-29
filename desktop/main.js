@@ -8,6 +8,10 @@ const os = require('os')
 const crypto = require('crypto')
 
 const START = 'https://print.receipto.in/'
+// Google login: Google blocks its sign-in page inside apps, so it opens in the normal browser and comes
+// back to the app through printqr://auth?code=... (desktop-auth.html on the site forwards it here).
+const PROTO = 'printqr'
+const AUTH_HOST = 'asqgdgzxkdksoikmffmd.supabase.co'
 // Pages allowed inside the app (login, payments, opening uploaded files to print).
 // Supabase: only this project's own host, not every *.supabase.co site.
 const INSIDE = [/^(print\.|www\.)?receipto\.in$/, /^asqgdgzxkdksoikmffmd\.supabase\.co$/, /(^|\.)razorpay\.com$/]
@@ -295,10 +299,50 @@ app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (ev) => ev.preventDefault())
 })
 
+// ---------------------------------------------------------------------------
+// Google login through the browser (see PROTO above).
+function sendAuth(argv) {
+  const link = (argv || []).find((a) => typeof a === 'string' && a.toLowerCase().startsWith(PROTO + '://'))
+  if (!link) return
+  let data
+  try {
+    const u = new URL(link)
+    const code = u.searchParams.get('code') || ''
+    const error = u.searchParams.get('error_description') || u.searchParams.get('error') || ''
+    if (!code && !error) return
+    data = { code: /^[A-Za-z0-9\-_.~]{1,512}$/.test(code) ? code : '', error: error.slice(0, 300) }
+  } catch {
+    return
+  }
+  const w = BrowserWindow.getAllWindows()[0]
+  if (!w) return
+  const go = () => w.webContents.send('pq:auth', data)
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go)
+  else go()
+}
+
+function setupAuth() {
+  try {
+    if (app.isPackaged) app.setAsDefaultProtocolClient(PROTO)
+    else app.setAsDefaultProtocolClient(PROTO, process.execPath, [path.resolve(process.argv[1] || '.')])
+  } catch { /* ignore */ }
+  ipcMain.handle('pq:openAuth', async (e, url) => {
+    if (!trustedSender(e)) return false
+    try {
+      const u = new URL(String(url))
+      if (u.protocol !== 'https:' || u.hostname !== AUTH_HOST || !u.pathname.startsWith('/auth/v1/authorize')) return false
+      await shell.openExternal(u.toString())
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', showWindow)
+  app.on('second-instance', (_e, argv) => { showWindow(); sendAuth(argv) })
   app.on('before-quit', () => { quitting = true })
   app.whenReady().then(() => {
     if (process.platform === 'win32') {
@@ -312,7 +356,9 @@ if (!app.requestSingleInstanceLock()) {
     }
     setupPrinting()
     setupLang()
+    setupAuth()
     createWindow()
+    sendAuth(process.argv)
     setupTray()
     setupUpdates()
   })

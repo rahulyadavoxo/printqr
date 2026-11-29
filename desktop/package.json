@@ -16,6 +16,7 @@
   },
   "build": {
     "appId": "in.receipto.print",
+    "protocols": [{ "name": "PrintQR", "schemes": ["printqr"] }],
     "productName": "PrintQR",
     "artifactName": "PrintQR-Setup-${version}.${ext}",
     "directories": {

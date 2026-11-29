@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PrintQR · Back to the app</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f4ef; color: #0b1210; }
+  .card { max-width: 420px; margin: 24px; padding: 28px 24px; background: #fff; border-radius: 20px; box-shadow: 0 10px 30px rgba(11,18,16,.12); text-align: center; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { margin: 0 0 18px; color: #5b6560; line-height: 1.5; }
+  a.btn { display: inline-block; padding: 12px 22px; border-radius: 12px; background: #0b1210; color: #b6f24a; font-weight: 700; text-decoration: none; }
+  .err { color: #b42318; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1 id="t">Opening PrintQR…</h1>
+  <p id="m">Your Google login is done. The PrintQR app on this computer will open and sign you in. You can close this tab.<br>Google login ho gaya. PrintQR app khud khul jayega, ye tab band kar sakte ho.</p>
+  <a class="btn" id="b" href="#">Open PrintQR</a>
+</div>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search)
+    var h = new URLSearchParams(location.hash.replace(/^#/, ''))
+    var out = new URLSearchParams()
+    var code = q.get('code')
+    var err = q.get('error_description') || q.get('error') || h.get('error_description') || h.get('error')
+    if (code) out.set('code', code)
+    if (err) out.set('error', err)
+    var link = 'printqr://auth?' + out.toString()
+    document.getElementById('b').href = link
+    if (!code) {
+      document.getElementById('t').textContent = 'Login did not finish'
+      document.getElementById('m').className = 'err'
+      document.getElementById('m').textContent = (err || 'No login code came back.') + ' Go back to the PrintQR app and try again.'
+    }
+    location.href = link
+  })()
+</script>
+</body>
+</html>

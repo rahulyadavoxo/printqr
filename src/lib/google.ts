@@ -9,6 +9,13 @@ export function googleAvailable(): boolean {
   return !IN_APP || Boolean(nativeBridge()?.googleSignIn)
 }
 
+type DesktopAuth = {
+  openAuth?: (url: string) => Promise<boolean>
+  onAuth?: (cb: (d: { code?: string; error?: string }) => void) => () => void
+}
+/** Page on the site that hands the Google code back to the Windows app (public/desktop-auth.html). */
+const DESKTOP_AUTH_URL = 'https://print.receipto.in/desktop-auth.html'
+
 function randomNonce(): string {
   const a = new Uint8Array(24)
   crypto.getRandomValues(a)
@@ -45,6 +52,27 @@ export async function signInWithGoogle(redirectTo: string, captchaToken?: string
     const token = await nativeIdToken(await sha256Hex(raw))
     const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce: raw, options: { captchaToken: captchaToken || undefined } })
     if (error) throw error
+    return 'done'
+  }
+  // Windows app 4+: Google's page is blocked inside apps, so sign in in the normal browser and get the code back.
+  const desk = (window as unknown as { PQDesktop?: DesktopAuth }).PQDesktop
+  if (desk?.openAuth && desk.onAuth) {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: DESKTOP_AUTH_URL, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } }
+    })
+    if (error || !data?.url) throw error || new Error('google')
+    const code = await new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => { off(); reject(new Error('cancel')) }, 10 * 60 * 1000)
+      const off = desk.onAuth!((d) => {
+        window.clearTimeout(timer); off()
+        if (d?.code) resolve(d.code)
+        else reject(new Error(d?.error || 'google'))
+      })
+      desk.openAuth!(data.url).then((ok) => { if (!ok) { window.clearTimeout(timer); off(); reject(new Error('google')) } }, () => { window.clearTimeout(timer); off(); reject(new Error('google')) })
+    })
+    const { error: ex } = await supabase.auth.exchangeCodeForSession(code)
+    if (ex) throw ex
     return 'done'
   }
   const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, queryParams: { prompt: 'select_account' } } })
