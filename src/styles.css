@@ -3179,7 +3179,12 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .desk-upd .update-panel .btn { width: 100%; }
 
 /* Setup page (step 1): form + live QR poster preview, always light. */
-.su-page{--c-bg:#f6f4ef;--c-surface:#fff;--c-surface-2:#faf9f6;--c-ink:#0e1628;--c-ink-2:#2f3a50;--c-muted:#586274;--c-line:#e7e4dc;--c-line-2:#d6d2c7;color-scheme:light;color:var(--c-ink);min-height:100vh;background:radial-gradient(700px 360px at 50% -12%,rgba(166,226,46,.14),transparent 62%),var(--c-bg)}
+.su-page{--c-bg:#f6f4ef;--c-surface:#fff;--c-surface-2:#faf9f6;--c-ink:#0e1628;--c-ink-2:#2f3a50;--c-muted:#586274;--c-line:#e7e4dc;--c-line-2:#d6d2c7;color-scheme:light;color:var(--c-ink);min-height:100vh;position:relative;isolation:isolate;background:radial-gradient(620px 420px at 12% 8%,rgba(166,226,46,.22),transparent 65%),radial-gradient(560px 420px at 92% 18%,rgba(56,132,255,.10),transparent 65%),radial-gradient(700px 480px at 70% 108%,rgba(166,226,46,.16),transparent 62%),var(--c-bg)}
+/* Setup backdrop: faint dot grid (like graph paper on a print counter) fading out toward the edges,
+   plus two soft paper sheets peeking from the corners on computers. Pure CSS, no images. */
+.su-page::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(rgba(14,22,40,.13) 1px,transparent 1.4px);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 40%,#000 30%,transparent 85%);mask-image:radial-gradient(ellipse 80% 70% at 50% 40%,#000 30%,transparent 85%)}
+.su-page::after{content:'';position:fixed;z-index:-1;pointer-events:none;width:300px;height:400px;left:-90px;bottom:-140px;border-radius:18px;background:linear-gradient(180deg,#fff,#fbfaf6);border:1px solid var(--c-line);box-shadow:0 30px 60px -30px rgba(14,22,40,.25);transform:rotate(-14deg);opacity:.9;background-image:repeating-linear-gradient(180deg,transparent 0 28px,rgba(14,22,40,.06) 28px 30px),linear-gradient(180deg,#fff,#fbfaf6);background-position:0 60px,0 0;background-repeat:no-repeat;background-size:100% 260px,100% 100%}
+@media(max-width:900px){.su-page::after{display:none}}
 .su-wrap{max-width:980px;margin:0 auto;padding:32px 16px 56px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:48px;align-items:start}
 .su-card{background:var(--c-surface);border:1px solid var(--c-line);border-radius:var(--r-lg);padding:30px 28px 24px;box-shadow:var(--sh-3)}
 .su-steps{display:flex;gap:6px;width:120px}.su-steps i{flex:1;height:5px;border-radius:99px;background:var(--c-line-2)}.su-steps i.on{background:var(--c-lime)}
@@ -3221,3 +3226,6 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .su-scan-frame{position:absolute;inset:18%;border:3px solid var(--c-lime);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
 .su-scan-close{margin-top:10px}
 .su-scan-switch{position:absolute;right:10px;bottom:10px;border:0;border-radius:99px;padding:8px 14px;background:rgba(255,255,255,.92);color:#0e1628;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+/* Setup skeleton: the setup page is always light, so its shimmer stays light in dark theme too. */
+.su-page .skel{background-image:linear-gradient(90deg,#efece5 0%,#faf9f6 50%,#efece5 100%)}
+.su-sec .skel-field-real{margin-top:0}

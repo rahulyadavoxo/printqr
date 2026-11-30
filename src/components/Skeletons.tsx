@@ -63,40 +63,70 @@ export function StatusSkeleton() {
 /* ------------------------------------------------------------------ */
 /* Auth-style pages: Setup (/setup), Reset password (/reset) */
 
-function FieldSkel({ hint = false, label = '34%' }: { hint?: boolean; label?: string }) {
+function FieldSkel({ hint = false, label = '34%', tall = false }: { hint?: boolean; label?: string; tall?: boolean }) {
   return (
     <div className="field skel-field-real">
       <B w={label} h={13} style={{ marginBottom: 8 }} />
-      <B h={50} r={12} />
+      <B h={tall ? 52 : 50} r={12} />
       {hint && <B w="72%" h={11} style={{ marginTop: 8 }} />}
     </div>
   )
 }
 
-/** Shop setup form: logo, step chip, title, subtitle, 4 fields (2 with hints), button. */
+/** Shop setup form (su-card): step bar, step line, title, subtitle, shop name + address, then the dashed
+    section with phone and UPI side by side (UPI with its scan button), the Create shop button, account line. */
 export function SetupSkelCard() {
   return (
-    <div className="card auth-card skeleton-wrap" aria-busy="true">
+    <div className="su-card skeleton-wrap" aria-busy="true">
       <Busy />
-      <div className="auth-logo"><LogoMark size={44} /></div>
-      <B w={110} h={24} r={999} style={{ margin: '0 auto 10px' }} />
-      <B w="66%" h={28} style={{ margin: '0 auto 8px' }} />
-      <B w="84%" h={13} style={{ margin: '0 auto 6px' }} />
-      <B w="58%" h={13} style={{ margin: '0 auto 8px' }} />
-      <FieldSkel label="30%" />
-      <FieldSkel label="22%" />
-      <FieldSkel label="36%" hint />
-      <FieldSkel label="32%" hint />
-      <B h={54} r={14} style={{ marginTop: 18 }} />
+      <div className="su-steps" aria-hidden="true"><i className="on" /><i /></div>
+      <B w={250} h={14} style={{ marginTop: 12, maxWidth: '80%' }} />
+      <B w="62%" h={34} r={8} style={{ margin: '14px 0 10px' }} />
+      <B w="78%" h={14} style={{ marginBottom: 20 }} />
+      <FieldSkel label="24%" tall />
+      <FieldSkel label="18%" tall />
+      <div className="su-sec">
+        <FieldSkel label="46%" hint tall />
+        <div className="field skel-field-real">
+          <B w="50%" h={13} style={{ marginBottom: 8 }} />
+          <div className="su-upi">
+            <B h={52} r={12} style={{ flex: 1, width: 'auto', minWidth: 0 }} />
+            <B w={52} h={52} r={12} />
+          </div>
+          <B w="80%" h={11} style={{ marginTop: 8 }} />
+        </div>
+      </div>
+      <B h={54} r={14} style={{ marginTop: 20 }} />
+      <div className="su-sw"><B w="64%" h={13} style={{ margin: '0 auto' }} /></div>
     </div>
+  )
+}
+
+/** Live poster preview beside the form (computers only, hidden under 900px like the real one). */
+function SetupSkelPoster() {
+  return (
+    <aside className="su-prev" aria-hidden="true">
+      <div className="su-pm">
+        <div className="su-pm-top"><LogoMark size={34} /></div>
+        <div className="su-pm-body">
+          <B w="78%" h={26} r={8} style={{ margin: '0 auto' }} />
+          <B w="48%" h={14} style={{ margin: '8px auto 16px' }} />
+          <B w={200} h={200} r={14} style={{ margin: '0 auto' }} />
+        </div>
+        <B w="70%" h={11} style={{ margin: '14px auto 6px' }} />
+      </div>
+    </aside>
   )
 }
 
 export function SetupSkeleton() {
   return (
-    <div className="auth-page">
+    <div className="auth-page su-page">
       <TopBar to={null} />
-      <main className="auth-wrap"><SetupSkelCard /></main>
+      <main className="su-wrap">
+        <SetupSkelCard />
+        <SetupSkelPoster />
+      </main>
     </div>
   )
 }
