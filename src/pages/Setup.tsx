@@ -6,6 +6,7 @@ import { accountLabel } from '../lib/app'
 import { useI18n } from '../lib/i18n'
 import { LogoMark, TopBar } from '../components/TopBar'
 import { SetupSkeleton } from '../components/Skeletons'
+import { UpiScanButton } from '../components/UpiScan'
 
 function slugify(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
@@ -128,8 +129,11 @@ export default function Setup() {
             </div>
             <div className="field">
               <span id="setup-upi-label">{t('upiId')} <em className="opt">({t('optional')})</em></span>
-              <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="shopname@okaxis" autoCapitalize="none" spellCheck={false}
-                aria-labelledby="setup-upi-label" aria-describedby="setup-upi-hint" />
+              <div className="su-upi">
+                <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="shopname@okaxis" autoCapitalize="none" spellCheck={false}
+                  aria-labelledby="setup-upi-label" aria-describedby="setup-upi-hint" />
+                <UpiScanButton onFound={setUpi} />
+              </div>
               <small className="hint" id="setup-upi-hint">{t('upiHint')}</small>
             </div>
           </div>
