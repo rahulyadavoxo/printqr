@@ -250,11 +250,12 @@ function setupUpdates() {
     return true
   })
   ipcMain.handle('pq:updCheck', (e) => {
-    if (!trustedSender(e) || !app.isPackaged) return false
+    if (!trustedSender(e) || !app.isPackaged || process.windowsStore) return false
     autoUpdater.checkForUpdates().catch(() => {})
     return true
   })
-  if (!app.isPackaged) return
+  // Microsoft Store build: the Store updates the app itself.
+  if (!app.isPackaged || process.windowsStore) return
   autoUpdater.on('update-available', (info) => { upd = { version: info.version, percent: 0, ready: false }; sendUpd() })
   autoUpdater.on('download-progress', (p) => { upd = { ...upd, percent: Math.round(p.percent || 0) }; sendUpd() })
   autoUpdater.autoDownload = true

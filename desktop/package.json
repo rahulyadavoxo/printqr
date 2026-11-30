@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "dist:store": "electron-builder --win appx --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.3.3",
@@ -16,7 +17,14 @@
   },
   "build": {
     "appId": "in.receipto.print",
-    "protocols": [{ "name": "PrintQR", "schemes": ["printqr"] }],
+    "protocols": [
+      {
+        "name": "PrintQR",
+        "schemes": [
+          "printqr"
+        ]
+      }
+    ],
     "productName": "PrintQR",
     "artifactName": "PrintQR-Setup-${version}.${ext}",
     "directories": {
@@ -49,7 +57,19 @@
         "provider": "generic",
         "url": "https://github.com/rahulyadavoxo/printqr/releases/latest/download"
       }
-    ]
+    ],
+    "appx": {
+      "identityName": "Receipto.PrintQR",
+      "publisher": "CN=A98F1ABE-CF78-42D3-88F4-A85EDF458B80",
+      "publisherDisplayName": "Receipto",
+      "applicationId": "PrintQR",
+      "displayName": "PrintQR",
+      "artifactName": "PrintQR-Store-${version}.${ext}",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-US"
+      ]
+    }
   },
   "dependencies": {
     "pdf-to-printer": "^5.6.0",
