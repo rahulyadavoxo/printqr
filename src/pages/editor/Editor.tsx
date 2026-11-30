@@ -14,6 +14,7 @@ import { detectQuad, fullQuad } from './imgproc'
 import { deleteRecent, fileToCanvas, listRecents, openPdfSource, PDF_PREVIEW, Recent, releaseAllPdfSources, renderPdfPage, withSource } from './io'
 import { makeCanvas } from './imgproc'
 import { ask as askConfirm } from '../../components/ConfirmHost'
+import { takeEditorFile } from '../../lib/editHandoff'
 
 type Screen = 'start' | 'crop' | 'filter' | 'edit'
 type Target = { mode: 'new' } | { mode: 'retake'; id: string }
@@ -50,6 +51,16 @@ export default function Editor() {
   const [bg, setBg] = useState<{ done: number; total: number } | null>(null)
   useEffect(() => () => { bgRun.current++; releaseAllPdfSources() }, [])
 
+  // A file sent from an order (Orders viewer "Edit") opens straight in the editor, like a gallery pick.
+  useEffect(() => {
+    const f = takeEditorFile()
+    if (!f) return
+    target.current = { mode: 'new' }
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { via.current = 'pdf'; void importPdf(f) }
+    else { via.current = 'gallery'; void importImages([f]) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const refreshRecents = useCallback(() => { void listRecents().then(setRecents) }, [])
   useEffect(() => { if (screen === 'start') refreshRecents() }, [screen, refreshRecents])
 
@@ -80,6 +91,10 @@ export default function Editor() {
   async function onImages(e: ChangeEvent<HTMLInputElement>) {
     const files = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name))
     e.target.value = ''
+    await importImages(files)
+  }
+
+  async function importImages(files: File[]) {
     if (!files.length) return
     const tg = target.current
     setBusy(t('edLoadingPages'))
@@ -128,7 +143,10 @@ export default function Editor() {
   async function onPdf(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = ''
-    if (!f) return
+    if (f) await importPdf(f)
+  }
+
+  async function importPdf(f: File) {
     setBusy(t('edLoadingPages'))
     try {
       const room = MAX_PAGES - pages.length

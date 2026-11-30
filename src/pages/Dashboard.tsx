@@ -22,7 +22,9 @@ import { pushState, pushStatus, removePush, setupPush } from '../lib/push'
 import { LangToggle, LogoMark, TopBar, Wordmark } from '../components/TopBar'
 import { ThemePref, useTheme } from '../lib/theme'
 import Icon from '../components/Icon'
-import { ImageLightbox, isImageName, StoredImageThumb, ViewImg } from '../components/ImagePreview'
+import { isImageName, StoredImageThumb } from '../components/ImagePreview'
+import OrderViewer from '../components/OrderViewer'
+import { EDIT_EVENT } from '../lib/editHandoff'
 import { BOTTOM, isTab, NAV, savedSidebar, SbMode, SUBS, Tab, TABS } from '../lib/dashNav'
 import { DashSkeleton, EditorSkel, OrdersSkel } from '../components/Skeletons'
 import { QrLoadBlock } from '../components/QrLoader'
@@ -590,6 +592,12 @@ export default function Dashboard() {
   }, [menu])
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
+  // Orders viewer "Edit": open the file in the Edit tab
+  useEffect(() => {
+    const h = () => { setMenu(false); setParams({ tab: 'edit' }); window.scrollTo(0, 0) }
+    window.addEventListener(EDIT_EVENT, h)
+    return () => window.removeEventListener(EDIT_EVENT, h)
+  }, [setParams])
   const tabParam = (params.get('tab') as Tab) || 'orders'
   const [shop, setShop] = useState<Shop | null>(null)
   // Android app: new-order push notifications for this phone
@@ -1597,7 +1605,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
           ) : (
             <div className="orders-grid">
               {active.map((o) => (
-                <OrderCard key={o.id} o={o} keepHours={keepHours} lang={lang} onStatus={setStatus} onOpen={openFile} onDownload={downloadFile} onDelete={deleteFiles} onPrint={desk ? printDirect : undefined} onStart={startPrinting} onBlock={blockSender} onPaid={setPaid} onReport={setReporting} printingId={printingId} />
+                <OrderCard key={o.id} o={o} keepHours={keepHours} lang={lang} onStatus={setStatus} onOpen={openFile} onDownload={downloadFile} onDelete={deleteFiles} onPrint={desk ? printDirect : undefined} onStart={startPrinting} onBlock={blockSender} onPaid={setPaid} onReport={setReporting} printingId={printingId} canEdit={!shop.staff} />
               ))}
             </div>
           )}
@@ -1622,7 +1630,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
       {showDone && (
         <div className="orders-grid" ref={doneRef}>
           {finished.map((o) => (
-            <OrderCard key={o.id} o={o} keepHours={keepHours} lang={lang} onStatus={setStatus} onOpen={openFile} onDownload={downloadFile} onDelete={deleteFiles} onPrint={desk ? printDirect : undefined} onStart={startPrinting} onBlock={blockSender} onPaid={setPaid} onReport={setReporting} printingId={printingId} />
+            <OrderCard key={o.id} o={o} keepHours={keepHours} lang={lang} onStatus={setStatus} onOpen={openFile} onDownload={downloadFile} onDelete={deleteFiles} onPrint={desk ? printDirect : undefined} onStart={startPrinting} onBlock={blockSender} onPaid={setPaid} onReport={setReporting} printingId={printingId} canEdit={!shop.staff} />
           ))}
         </div>
       )}
@@ -1737,8 +1745,10 @@ function OrderCard(props: {
   onPaid?: (o: Order, paid: boolean) => void
   /** v34: "Report file" */
   onReport?: (o: Order) => void
+  /** Viewer's Edit (opens the file in the Edit tab); owner only */
+  canEdit?: boolean
 }) {
-  const { o, onStatus, onOpen, onDownload, onDelete, onPrint, onStart, onBlock, onPaid, onReport, printingId, keepHours, lang } = props
+  const { o, onStatus, onOpen, onDownload, onDelete, onPrint, onStart, onBlock, onPaid, onReport, printingId, keepHours, lang, canEdit = false } = props
   // v34: a reported order's files are kept for review and hidden from the shop.
   const held = !!o.hold
   const noFiles = o.files_deleted || held
@@ -1756,7 +1766,8 @@ function OrderCard(props: {
   const busy = !!printingId
   const { t } = useI18n()
   const next = NEXT[o.status]
-  const [viewImg, setViewImg] = useState<ViewImg | null>(null)
+  // One viewer per order: Open shows all files (swipe); tapping a picture shows just that one.
+  const [viewer, setViewer] = useState<{ start: number; only: boolean } | null>(null)
   const nextIcon = o.status === 'received' ? 'printer' : o.status === 'printing' ? 'check' : 'user'
   // New card (Nov 2026): inline Cancel confirm and a "more" menu for Block sender / Report file.
   const [confirming, setConfirming] = useState(false)
@@ -1818,11 +1829,11 @@ function OrderCard(props: {
       </div>
       {o.note && <p className="note"><Icon name="note" size={16} /> <span>{o.note}</span></p>}
       <ul className="files oc-files">
-        {files.map((f) => (
+        {files.map((f, fi) => (
           <li key={f.id}>
             <div className="oc-fr">
               {!noFiles && isImageName(f.file_name)
-                ? <StoredImageThumb path={f.storage_path} name={f.file_name} onOpen={setViewImg} />
+                ? <StoredImageThumb path={f.storage_path} name={f.file_name} onOpen={() => setViewer({ start: fi, only: true })} />
                 : <span className="file-thumb oc-doc" aria-hidden="true"><Icon name={f.item_kind === 'passport' || f.item_kind === 'idcard' ? 'idcard' : 'file'} size={24} /></span>}
               <div className="oc-fi">
                 <b className="oc-fname" title={f.file_name}>{f.file_name}</b>
@@ -1858,14 +1869,22 @@ function OrderCard(props: {
                     <Icon name="printer" size={16} /> {printingId === f.id ? t('dpPrinting') : t('dpPrint')}
                   </button>
                 )}
-                <button type="button" onClick={() => onOpen(f.storage_path)}><Icon name="open" size={16} /> {t('ocOpen')}</button>
                 <button type="button" onClick={() => onDownload(f.storage_path, f.file_name)}><Icon name="download" size={16} /> {t('download')}</button>
               </div>
             )}
           </li>
         ))}
       </ul>
-      {viewImg && <ImageLightbox src={viewImg.src} name={viewImg.name} onClose={() => setViewImg(null)} />}
+      {!noFiles && o.status !== 'cancelled' && files.length > 0 && (
+        <button type="button" className="oc-btn oc-open" onClick={() => setViewer({ start: 0, only: false })}>
+          <Icon name="open" size={18} /> {many ? t('ocOpenN', { n: files.length }) : t('ocOpen')}
+        </button>
+      )}
+      {viewer && (
+        <OrderViewer
+          files={(viewer.only ? [files[viewer.start]] : files).map((f) => ({ path: f.storage_path, name: f.file_name }))}
+          start={viewer.only ? 0 : viewer.start} canEdit={canEdit} onClose={() => setViewer(null)} onOther={onOpen} />
+      )}
       {held && !o.files_deleted && <p className="small files-gone fr-held"><Icon name="shield" size={15} /> {t('frHeld')}</p>}
       {o.files_deleted && <p className="small muted files-gone"><Icon name="trash" size={15} /> {t('filesDeleted')}</p>}
       {!noFiles && expiryText && (
