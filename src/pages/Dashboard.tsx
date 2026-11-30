@@ -1726,9 +1726,37 @@ function OrderCard(props: {
   const next = NEXT[o.status]
   const [viewImg, setViewImg] = useState<ViewImg | null>(null)
   const nextIcon = o.status === 'received' ? 'printer' : o.status === 'printing' ? 'check' : 'user'
+  // New card (Nov 2026): inline Cancel confirm and a "more" menu for Block sender / Report file.
+  const [confirming, setConfirming] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc) }
+  }, [menuOpen])
+  const files = o.order_files || []
+  const many = files.length > 1
+  const open = ['received', 'printing', 'ready'].includes(o.status)
+  const hasMenu = !!onBlock || (!!onReport && !noFiles)
+  const moreMenu = hasMenu && (
+    <div className="oc-more" ref={menuRef}>
+      <button type="button" className="oc-btn oc-m" aria-label={t('ocMore')} title={t('ocMore')} aria-haspopup="menu" aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((v) => !v)}><Icon name="more" size={18} /></button>
+      {menuOpen && (
+        <div className="oc-menu" role="menu">
+          {onBlock && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onBlock(o) }}><Icon name="ban" size={16} /> {t('blockSender')}</button>}
+          {onReport && !noFiles && <button type="button" role="menuitem" className="d" onClick={() => { setMenuOpen(false); onReport(o) }}><Icon name="flag" size={16} /> {t('frButton')}</button>}
+        </div>
+      )}
+    </div>
+  )
   return (
-    <article className={`card order s-${o.status}`}>
-      <div className="order-top">
+    <article className={`card order oc s-${o.status}`}>
+      <div className="oc-top">
         <span className="token-chip" aria-label={`${t('sYourToken')} ${o.token}`}>#{o.token}</span>
         <div className="order-who">
           <strong>{o.customer_name || t('customer')}</strong>
@@ -1739,9 +1767,14 @@ function OrderCard(props: {
             {o.counter_name && <span className="pill tiny counter-pill"><Icon name="receipt" size={12} className="ico-inl" />{o.counter_name}</span>}
           </div>
         </div>
-        <div className="order-right">
-          <span className={`pill tiny s-${o.status}`}>{t(STATUS_TEXT[o.status])}</span>
+        <span className={`pill tiny s-${o.status}`}>{t(STATUS_TEXT[o.status])}</span>
+      </div>
+      <div className="oc-sum">
+        <div>
+          <div className="oc-l">{t('total')}</div>
           <strong className="amt">{rupees(Number(o.total))}</strong>
+        </div>
+        <div className="oc-sum-r">
           <PagesFlag files={o.order_files} />
           {onPaid && o.status !== 'cancelled' && (
             <button type="button" className={`paid-toggle${paid ? ' is-paid' : ''}`} aria-pressed={paid}
@@ -1752,49 +1785,49 @@ function OrderCard(props: {
         </div>
       </div>
       {o.note && <p className="note"><Icon name="note" size={16} /> <span>{o.note}</span></p>}
-      <ul className="files">
-        {(o.order_files || []).map((f) => (
+      <ul className="files oc-files">
+        {files.map((f) => (
           <li key={f.id}>
-            {!noFiles && isImageName(f.file_name) ? (
-              <div className="file-head">
-                <StoredImageThumb path={f.storage_path} name={f.file_name} onOpen={setViewImg} />
-                <div className="fname is-img">{f.file_name}</div>
+            <div className="oc-fr">
+              {!noFiles && isImageName(f.file_name)
+                ? <StoredImageThumb path={f.storage_path} name={f.file_name} onOpen={setViewImg} />
+                : <span className="file-thumb oc-doc" aria-hidden="true"><Icon name={f.item_kind === 'passport' || f.item_kind === 'idcard' ? 'idcard' : 'file'} size={24} /></span>}
+              <div className="oc-fi">
+                <b className="oc-fname" title={f.file_name}>{f.file_name}</b>
+                {f.item_kind === 'passport' ? (
+                  <div className="file-meta">
+                    <span className="pill tiny pp-pill"><Icon name="idcard" size={12} className="ico-inl" />{t('ppSheetLabel')}</span>
+                    <span>{t('ppCalc', { n: f.photos ?? '?', s: f.pages_to_print })}{f.copies > 1 ? ` × ${f.copies}` : ''}</span>
+                  </div>
+                ) : f.item_kind === 'idcard' ? (
+                  <div className="file-meta">
+                    <span className="pill tiny pp-pill"><Icon name="idcard" size={12} className="ico-inl" />{t('idSheetLabel')}</span>
+                    <span className={`mchip${f.color ? ' is-color' : ''}`}>{f.color ? t('color') : t('bw')}</span>
+                    <span>{t('idCalc', { c: f.copies })} · {t('idPrintHint')}</span>
+                  </div>
+                ) : (
+                  <div className="file-meta">
+                    <span className={`mchip${f.color ? ' is-color' : ''}`}>{f.color ? t('color') : t('bw')}</span>
+                    <span className="mchip">{f.duplex ? t('bothSides') : t('oneSide')}</span>
+                    {f.binding && <span className="mchip is-extra">{t('optBinding')}</span>}
+                    {f.lamination && <span className="mchip is-extra">{t('optLamination')}</span>}
+                    <span>{t('calcLine', { p: f.pages_to_print, c: f.copies })}{f.page_range ? ` (${f.page_range})` : ''}</span>
+                  </div>
+                )}
               </div>
-            ) : <div className="fname">{f.file_name}</div>}
-            {f.item_kind === 'passport' ? (
-              <div className="file-meta">
-                <span className="pill tiny pp-pill"><Icon name="idcard" size={12} className="ico-inl" />{t('ppSheetLabel')}</span>
-                <span>{t('ppCalc', { n: f.photos ?? '?', s: f.pages_to_print })}{f.copies > 1 ? ` × ${f.copies}` : ''}</span>
-                <b>{rupees(Number(f.price))}</b>
-              </div>
-            ) : f.item_kind === 'idcard' ? (
-              <div className="file-meta">
-                <span className="pill tiny pp-pill"><Icon name="idcard" size={12} className="ico-inl" />{t('idSheetLabel')}</span>
-                <span className={`mchip${f.color ? ' is-color' : ''}`}>{f.color ? t('color') : t('bw')}</span>
-                <span>{t('idCalc', { c: f.copies })} · {t('idPrintHint')}</span>
-                <b>{rupees(Number(f.price))}</b>
-              </div>
-            ) : (
-              <div className="file-meta">
-                <span className={`mchip${f.color ? ' is-color' : ''}`}>{f.color ? t('color') : t('bw')}</span>
-                <span className="mchip">{f.duplex ? t('bothSides') : t('oneSide')}</span>
-                {f.binding && <span className="mchip is-extra">{t('optBinding')}</span>}
-                {f.lamination && <span className="mchip is-extra">{t('optLamination')}</span>}
-                <span>{t('calcLine', { p: f.pages_to_print, c: f.copies })}{f.page_range ? ` (${f.page_range})` : ''}</span>
-                <b>{rupees(Number(f.price))}</b>
-              </div>
-            )}
+              {many && <b className="oc-fp">{rupees(Number(f.price))}</b>}
+            </div>
             <PagesCheck f={f} />
             {/* A cancelled order is not printed: no Open / Print or Download (Delete files now stays below). */}
             {!noFiles && o.status !== 'cancelled' && (
-              <div className="file-actions">
+              <div className="oc-fa">
                 {onPrint && canDirectPrint(f.file_name) && (
-                  <button type="button" className="btn small primary" disabled={busy} onClick={() => onPrint(o, [f])}>
-                    <Icon name="printer" size={17} /> {printingId === f.id ? t('dpPrinting') : t('dpPrint')}
+                  <button type="button" disabled={busy} onClick={() => onPrint(o, [f])}>
+                    <Icon name="printer" size={16} /> {printingId === f.id ? t('dpPrinting') : t('dpPrint')}
                   </button>
                 )}
-                <button type="button" className="btn small soft" onClick={() => onOpen(f.storage_path)}><Icon name="printer" size={17} /> {t('openPrint')}</button>
-                <button type="button" className="btn small" onClick={() => onDownload(f.storage_path, f.file_name)}><Icon name="download" size={17} /> {t('download')}</button>
+                <button type="button" onClick={() => onOpen(f.storage_path)}><Icon name="open" size={16} /> {t('ocOpen')}</button>
+                <button type="button" onClick={() => onDownload(f.storage_path, f.file_name)}><Icon name="download" size={16} /> {t('download')}</button>
               </div>
             )}
           </li>
@@ -1803,27 +1836,40 @@ function OrderCard(props: {
       {viewImg && <ImageLightbox src={viewImg.src} name={viewImg.name} onClose={() => setViewImg(null)} />}
       {held && !o.files_deleted && <p className="small files-gone fr-held"><Icon name="shield" size={15} /> {t('frHeld')}</p>}
       {o.files_deleted && <p className="small muted files-gone"><Icon name="trash" size={15} /> {t('filesDeleted')}</p>}
-      {!noFiles && expiryText && <p className="small muted files-gone"><Icon name="clock" size={15} /> {waitingLonger ? t('filesKeptWaiting', { time: expiryText, ready: afterReadyText }) : t('filesExpireAt', { time: expiryText })}</p>}
-      <div className="order-actions">
-        {onPrint && !noFiles && printable.length > 1 && ['received', 'printing'].includes(o.status) && (
-          <button type="button" className="btn soft" disabled={busy} onClick={() => onPrint(o, printable)}>
-            <Icon name="printer" size={19} /> {printingId === o.id ? t('dpPrinting') : t('dpPrintAll', { n: printable.length })}
+      {!noFiles && expiryText && (
+        <div className="oc-keep"><Icon name="clock" size={14} />
+          {waitingLonger
+            ? <div><span>{t('ocKeptUntil', { time: expiryText })}</span><span>{t('ocDeletesReady', { time: afterReadyText })}</span></div>
+            : <div><span>{t('filesExpireAt', { time: expiryText })}</span></div>}
+        </div>
+      )}
+      {onPrint && !noFiles && printable.length > 1 && ['received', 'printing'].includes(o.status) && (
+        <button type="button" className="oc-btn oc-all" disabled={busy} onClick={() => onPrint(o, printable)}>
+          <Icon name="printer" size={18} /> {printingId === o.id ? t('dpPrinting') : t('dpPrintAll', { n: printable.length })}
+        </button>
+      )}
+      {confirming ? (
+        <div className="oc-cf" role="alert">
+          <span>{t('confirmCancel')}</span>
+          <button type="button" onClick={() => setConfirming(false)}>{t('ocKeep')}</button>
+          <button type="button" className="y" onClick={() => { setConfirming(false); onStatus(o, 'cancelled') }}>{t('ocCancelOrder')}</button>
+        </div>
+      ) : open && next ? (
+        <div className="oc-foot">
+          <button type="button" className={`oc-btn oc-p next-${o.status}`} disabled={busy && o.status === 'received'}
+            onClick={() => (o.status === 'received' && onStart ? onStart(o) : onStatus(o, next.to))}>
+            <Icon name={nextIcon} size={18} /> {printingId === o.id && o.status === 'received' ? t('dpPrinting') : t(next.label)}
           </button>
-        )}
-        {next && <button type="button" className={`btn primary next-${o.status}`} disabled={busy && o.status === 'received'} onClick={() => (o.status === 'received' && onStart ? onStart(o) : onStatus(o, next.to))}><Icon name={nextIcon} size={19} /> {printingId === o.id && o.status === 'received' ? t('dpPrinting') : t(next.label)}</button>}
-        {['received', 'printing', 'ready'].includes(o.status) && (
-          <button type="button" className="btn danger-outline" onClick={async () => { if (await askConfirm(t('confirmCancel'), { icon: 'x' })) onStatus(o, 'cancelled') }}>{t('cancel')}</button>
-        )}
-        {['done', 'cancelled'].includes(o.status) && !noFiles && (
-          <button type="button" className="btn" onClick={() => onDelete(o)}><Icon name="trash" size={17} /> {t('deleteNow')}</button>
-        )}
-        {onBlock && (
-          <button type="button" className="link small block-sender" onClick={() => onBlock(o)}>{t('blockSender')}</button>
-        )}
-        {onReport && !noFiles && (
-          <button type="button" className="link small block-sender report-file" onClick={() => onReport(o)}>{t('frButton')}</button>
-        )}
-      </div>
+          <button type="button" className="oc-btn oc-s" onClick={() => setConfirming(true)}>{t('cancel')}</button>
+          {moreMenu}
+        </div>
+      ) : (
+        <div className="oc-foot oc-end">
+          <span className="oc-done">{o.status === 'cancelled' ? t('ocCancelled') : <><Icon name="check" size={15} /> {t('dst_done')}</>}</span>
+          {!noFiles && <button type="button" className="oc-btn oc-del" onClick={() => onDelete(o)}><Icon name="trash" size={16} /> {t('deleteNow')}</button>}
+          {moreMenu}
+        </div>
+      )}
     </article>
   )
 }

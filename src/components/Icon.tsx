@@ -92,6 +92,9 @@ const PATHS: Record<string, ReactElement> = {
   mail: <path d="M3 5h18v14H3zM3 6l9 7 9-7" />,
   key: <path d="M8 15a4 4 0 1 1 0-8 4 4 0 0 1 0 8zM12 11h9M18 11v3M21 11v3" />,
   ticket: <path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
+  ban: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8" />,
+  flag: <path d="M5 21v-6M5 15s1-1 4-1 5 2 8 2 3-1 3-1V4s-1 1-3 1-5-2-8-2-4 1-4 1v11" />,
   magic: <path d="M15 4V2M15 10V8M11 6h2M17 6h2M3 21l12-12M18 13v2M17 14h2" />
 }
 
