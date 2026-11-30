@@ -35,6 +35,31 @@ function allowedInside(url) {
   }
 }
 
+function isFileLink(url) {
+  try {
+    const u = new URL(url)
+    return u.hostname === AUTH_HOST && u.pathname.includes('/storage/')
+  } catch {
+    return false
+  }
+}
+
+function openFileWindow(url) {
+  const w = new BrowserWindow({ width: 1000, height: 800, autoHideMenuBar: true, title: 'PrintQR',
+    webPreferences: { contextIsolation: true, sandbox: true, plugins: true, spellcheck: false } })
+  w.loadURL(url)
+}
+
+/** The main window must always show the site: if it is on a file or another page, go back to the dashboard. */
+function ensureOnSite(w) {
+  try {
+    const u = new URL(w.webContents.getURL())
+    if (u.hostname !== new URL(START).hostname) w.loadURL(START)
+  } catch {
+    w.loadURL(START)
+  }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -60,7 +85,20 @@ function createWindow() {
     if (!allowedInside(url)) {
       e.preventDefault()
       openOutside(url)
+      return
     }
+    // An uploaded file (Supabase storage link) never replaces the dashboard: it opens in its own window.
+    if (isFileLink(url)) {
+      e.preventDefault()
+      openFileWindow(url)
+    }
+  })
+  // Alt+Left / mouse Back goes back if the main window ever leaves the dashboard.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.alt && input.key === 'ArrowLeft' && win.webContents.canGoBack()) win.webContents.goBack()
+  })
+  win.on('app-command', (_e, cmd) => {
+    if (cmd === 'browser-backward' && win.webContents.canGoBack()) win.webContents.goBack()
   })
 
   // Closing the window keeps PrintQR running in the tray, so new-order alerts still come.
@@ -227,6 +265,7 @@ function showWindow() {
   const w = BrowserWindow.getAllWindows()[0]
   if (!w) return createWindow()
   if (w.isMinimized()) w.restore()
+  ensureOnSite(w)
   w.show()
   w.focus()
 }

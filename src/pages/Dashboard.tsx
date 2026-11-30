@@ -1282,6 +1282,14 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
   }
 
   async function openFile(path: string) {
+    // Windows app: a blank pop-up is refused there, and the old fallback then replaced the dashboard itself
+    // with the file (no way back). Open the file in its own window once the link is ready.
+    if ((window as unknown as { PQDesktop?: unknown }).PQDesktop) {
+      const { data, error } = await supabase.storage.from('uploads').createSignedUrl(path, 600)
+      if (error || !data) return setErr(error ? te(error) : t('fileOpenFail'))
+      window.open(data.signedUrl, '_blank')
+      return
+    }
     const w = window.open('', '_blank')
     const { data, error } = await supabase.storage.from('uploads').createSignedUrl(path, 600)
     if (error || !data) {
