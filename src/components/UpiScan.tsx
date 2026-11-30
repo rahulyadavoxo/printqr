@@ -14,15 +14,49 @@ export function upiFromQr(text: string): string {
   return /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9.\-]{1,64}$/.test(pa) ? pa : ''
 }
 
-function decode(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement): string {
-  const max = 1000
-  const k = Math.min(1, max / Math.max(w, h))
-  canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k))
+type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> }
+let detector: Detector | null | undefined
+function nativeDetector(): Detector | null {
+  if (detector !== undefined) return detector
+  try {
+    const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector
+    detector = BD ? new BD({ formats: ['qr_code'] }) : null
+  } catch { detector = null }
+  return detector
+}
+
+/** Read one crop of the source with jsQR, as is and mirrored (front cameras / phone screens seen in a mirror). */
+function readCrop(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, out: number, canvas: HTMLCanvasElement): string {
+  const k = Math.min(1, out / Math.max(sw, sh))
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k))
+  canvas.width = w; canvas.height = h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return ''
-  ctx.drawImage(src, 0, 0, canvas.width, canvas.height)
-  const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  return jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' })?.data || ''
+  for (const flip of [false, true]) {
+    ctx.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0)
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h)
+    const img = ctx.getImageData(0, 0, w, h)
+    const r = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
+    if (r?.data) { ctx.setTransform(1, 0, 0, 1, 0, 0); return r.data }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  return ''
+}
+
+/** Whole picture, then the middle (where the frame is) at higher detail. */
+function decodeJs(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement): string {
+  const whole = readCrop(src, 0, 0, w, h, 900, canvas)
+  if (whole) return whole
+  const side = Math.min(w, h) * 0.75
+  return readCrop(src, (w - side) / 2, (h - side) / 2, side, side, 900, canvas)
+}
+
+async function decode(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement): Promise<string> {
+  const d = nativeDetector()
+  if (d) {
+    try { const r = await d.detect(src); if (r[0]?.rawValue) return r[0].rawValue } catch { /* fall back to jsQR */ }
+  }
+  return decodeJs(src, w, h, canvas)
 }
 
 /** Button beside the UPI field: scan the shop's UPI QR with the camera or from a photo and fill the UPI ID. */
@@ -49,6 +83,9 @@ function ScanDialog({ onClose, onFound }: { onClose: () => void; onFound: (upi: 
   const fileRef = useRef<HTMLInputElement>(null)
   const [cam, setCam] = useState<'wait' | 'on' | 'off'>('wait')
   const [err, setErr] = useState('')
+  const [cams, setCams] = useState<MediaDeviceInfo[]>([])
+  const [camIdx, setCamIdx] = useState(-1)
+  const [mirror, setMirror] = useState(false)
 
   function got(text: string): boolean {
     if (!text) return false
@@ -60,37 +97,53 @@ function ScanDialog({ onClose, onFound }: { onClose: () => void; onFound: (upi: 
 
   useEffect(() => {
     let stream: MediaStream | null = null
-    let raf = 0
+    let timer = 0
     let stop = false
-    let last = 0
-    const tick = (now: number) => {
+    let reading = false
+    const loop = async () => {
       if (stop) return
       const v = video.current
-      if (v && v.readyState >= 2 && now - last > 200) {
-        last = now
-        const text = decode(v, v.videoWidth, v.videoHeight, canvas.current)
-        if (text && upiFromQr(text)) { stop = true; onFound(upiFromQr(text)); return }
+      if (v && v.readyState >= 2 && !reading) {
+        reading = true
+        const text = await decode(v, v.videoWidth, v.videoHeight, canvas.current)
+        reading = false
+        if (stop) return
+        const u = upiFromQr(text)
+        if (u) { stop = true; onFound(u); return }
         if (text) setErr(t('upiScanNotUpi'))
       }
-      raf = requestAnimationFrame(tick)
+      timer = window.setTimeout(loop, 150)
     }
     ;(async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera')
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        const chosen = camIdx >= 0 ? cams[camIdx] : undefined
+        const video0: MediaTrackConstraints = chosen
+          ? { deviceId: { exact: chosen.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        stream = await navigator.mediaDevices.getUserMedia({ video: video0, audio: false })
         if (stop) { stream.getTracks().forEach((x) => x.stop()); return }
+        const track = stream.getVideoTracks()[0]
+        const facing = track?.getSettings?.().facingMode
+        const label = (track?.label || '').toLowerCase()
+        // Front / laptop camera: show it like a mirror so moving the QR feels natural (decoding reads both ways).
+        setMirror(facing === 'user' || (!facing && !/back|rear|environment/.test(label)))
+        try {
+          const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+          if (!stop) setCams(all)
+        } catch { /* ignore */ }
         const v = video.current!
         v.srcObject = stream
         await v.play()
         setCam('on')
-        raf = requestAnimationFrame(tick)
+        loop()
       } catch {
         if (!stop) setCam('off')
       }
     })()
-    return () => { stop = true; cancelAnimationFrame(raf); stream?.getTracks().forEach((x) => x.stop()) }
+    return () => { stop = true; window.clearTimeout(timer); stream?.getTracks().forEach((x) => x.stop()) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [camIdx])
 
   function pick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -99,8 +152,8 @@ function ScanDialog({ onClose, onFound }: { onClose: () => void; onFound: (upi: 
     setErr('')
     const url = URL.createObjectURL(f)
     const img = new Image()
-    img.onload = () => {
-      const text = decode(img, img.naturalWidth, img.naturalHeight, canvas.current)
+    img.onload = async () => {
+      const text = await decode(img, img.naturalWidth, img.naturalHeight, canvas.current)
       URL.revokeObjectURL(url)
       if (!text) setErr(t('upiScanNone'))
       else got(text)
@@ -115,8 +168,13 @@ function ScanDialog({ onClose, onFound }: { onClose: () => void; onFound: (upi: 
         <h2>{t('upiScan')}</h2>
         <p className="su-scan-help">{cam === 'off' ? t('upiScanNoCam') : t('upiScanHelp')}</p>
         <div className="su-scan-view" hidden={cam === 'off'}>
-          <video ref={video} muted playsInline />
+          <video ref={video} muted playsInline style={mirror ? { transform: 'scaleX(-1)' } : undefined} />
           <span className="su-scan-frame" aria-hidden="true" />
+          {cams.length > 1 && (
+            <button type="button" className="su-scan-switch" onClick={() => setCamIdx((i) => ((i < 0 ? 0 : i) + 1) % cams.length)}>
+              {t('upiScanSwitch')}
+            </button>
+          )}
         </div>
         {err && <p className="notice error" role="alert">{err}</p>}
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
