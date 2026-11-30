@@ -1,5 +1,5 @@
 import { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
 
 export function LogoMark({ size = 30 }: { size?: number }) {
@@ -43,16 +43,37 @@ export function ShopBrand({ name, logo }: { name: string; logo?: string | null }
   )
 }
 
-export function TopBar({ to = '/', children, wide = false, lang = true, brand }: { to?: string | null; children?: ReactNode; wide?: boolean; lang?: boolean; brand?: ReactNode }) {
+/** Back (v-back): goes to the previous screen in the app, or home when the page was opened directly. */
+export function BackButton({ onBack, className = '' }: { onBack?: () => void; className?: string }) {
+  const { t } = useI18n()
+  const nav = useNavigate()
+  const go = () => {
+    if (onBack) return onBack()
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) nav(-1)
+    else nav('/', { replace: true })
+  }
   return (
-    <header className="topbar no-print">
-      <div className={`topbar-in${wide ? ' wide' : ''}`}>
-        {brand ?? <Logo to={to} />}
-        <div className="topbar-right">
-          {children}
-          {lang && <LangToggle />}
+    <button type="button" className={`back-btn no-print ${className}`.trim()} onClick={go}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      <span>{t('goBack')}</span>
+    </button>
+  )
+}
+
+export function TopBar({ to = '/', children, wide = false, lang = true, brand, back }: { to?: string | null; children?: ReactNode; wide?: boolean; lang?: boolean; brand?: ReactNode; back?: boolean | (() => void) }) {
+  return (
+    <>
+      <header className="topbar no-print">
+        <div className={`topbar-in${wide ? ' wide' : ''}`}>
+          {brand ?? <Logo to={to} />}
+          <div className="topbar-right">
+            {children}
+            {lang && <LangToggle />}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      {back && <div className="topbar-back no-print"><BackButton onBack={typeof back === 'function' ? back : undefined} /></div>}
+    </>
   )
 }

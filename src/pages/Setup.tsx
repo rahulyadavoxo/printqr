@@ -103,7 +103,7 @@ export default function Setup() {
 
   return (
     <div className="auth-page su-page">
-      <TopBar to={null} />
+      <TopBar to={null} back={() => { void switchAccount() }} />
       <main className="su-wrap">
         <form className="su-card" onSubmit={submit}>
           <div className="su-steps" aria-hidden="true"><i className="on" /><i /></div>
@@ -112,25 +112,25 @@ export default function Setup() {
           <p className="su-sub">{t('setupSub')}</p>
           <label className="field">
             <span>{t('shopName')} <b className="req">*</b></span>
-            <input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Sharma Cyber Cafe" />
+            <input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field">
             <span>{t('address')}</span>
-            <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Boring Road, Patna" />
+            <input value={address} onChange={(e) => setAddress(e.target.value)} />
           </label>
           {/* Helper text is linked with aria-describedby (not inside the <label>), so a screen reader reads the
               field name alone and the help separately instead of one glued string. */}
           <div className="su-sec">
             <div className="field">
               <span id="setup-phone-label">{t('phone')} <em className="opt">({t('optional')})</em></span>
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98xxxxxx10"
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel"
                 aria-labelledby="setup-phone-label" aria-describedby="setup-phone-hint" />
               <small className="hint" id="setup-phone-hint">{t('phoneHint')}</small>
             </div>
             <div className="field">
               <span id="setup-upi-label">{t('upiId')} <em className="opt">({t('optional')})</em></span>
               <div className="su-upi">
-                <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="shopname@okaxis" autoCapitalize="none" spellCheck={false}
+                <input value={upi} onChange={(e) => setUpi(e.target.value)} autoCapitalize="none" spellCheck={false}
                   aria-labelledby="setup-upi-label" aria-describedby="setup-upi-hint" />
                 <UpiScanButton onFound={setUpi} />
               </div>
@@ -151,8 +151,8 @@ export default function Setup() {
           <div className="su-pm">
             <div className="su-pm-top"><LogoMark size={34} /></div>
             <div className="su-pm-body">
-              <p className={'su-pm-name' + (name.trim() ? '' : ' su-empty')}>{name.trim() || 'Sharma Cyber Cafe'}</p>
-              <p className={'su-pm-addr' + (address.trim() ? '' : ' su-empty')}>{address.trim() || 'Boring Road, Patna'}</p>
+              <p className={'su-pm-name' + (name.trim() ? '' : ' su-empty')}>{name.trim() || <i className="su-pm-blank" aria-hidden="true" />}</p>
+              <p className={'su-pm-addr' + (address.trim() ? '' : ' su-empty')}>{address.trim() || <i className="su-pm-blank sm" aria-hidden="true" />}</p>
               <div className="su-pm-qr"><FakeQr /></div>
               {(phone.trim() || upi.trim()) && (
                 <dl className="su-rows">

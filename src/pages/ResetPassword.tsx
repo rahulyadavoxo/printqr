@@ -45,7 +45,7 @@ export default function ResetPassword() {
 
   return (
     <div className="auth-page">
-      <TopBar />
+      <TopBar back />
       <main className="auth-wrap">
         <form className="card auth-card" onSubmit={submit}>
           <div className="auth-logo"><LogoMark size={44} /></div>

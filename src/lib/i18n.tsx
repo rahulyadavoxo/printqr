@@ -6,6 +6,7 @@ const en = {
   // common
   loading: 'Loading…',
   pleaseWait: 'Please wait…',
+  goBack: 'Back',
   login: 'Log in',
   signInUp: 'Login',
   lxPitch: 'Scan. Upload. Print.',
@@ -1678,6 +1679,7 @@ export type Key = keyof typeof en
 
 const hi: Record<Key, string> = {
   loading: 'लोड हो रहा है…',
+  goBack: 'वापस',
   pleaseWait: 'रुकिए…',
   login: 'लॉगिन',
   signInUp: 'लॉगिन',

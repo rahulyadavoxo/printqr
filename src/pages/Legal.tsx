@@ -238,7 +238,7 @@ export default function Legal() {
   const d = DOCS[doc] || DOCS.privacy
   return (
     <div>
-      <TopBar />
+      <TopBar back />
       <main className="page narrow legal">
         <div className="card">
           <h1>{d.title}</h1>

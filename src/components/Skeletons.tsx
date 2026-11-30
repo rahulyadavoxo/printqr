@@ -122,7 +122,7 @@ function SetupSkelPoster() {
 export function SetupSkeleton() {
   return (
     <div className="auth-page su-page">
-      <TopBar to={null} />
+      <TopBar to={null} back />
       <main className="su-wrap">
         <SetupSkelCard />
         <SetupSkelPoster />
@@ -148,7 +148,7 @@ export function ResetSkeleton() {
   const { t } = useI18n()
   return (
     <div className="auth-page">
-      <TopBar />
+      <TopBar back />
       <main className="auth-wrap">
         <div className="card auth-card">
           <div className="auth-logo"><LogoMark size={44} /></div>
@@ -166,7 +166,7 @@ export function ResetSkeleton() {
 export function LegalSkeleton() {
   return (
     <div>
-      <TopBar />
+      <TopBar back />
       <main className="page narrow legal">
         <div className="card skeleton-wrap skel-stack" aria-busy="true">
           <Busy />

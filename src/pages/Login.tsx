@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { clearAuthUrlError, peekAuthUrlError, sendResetEmail } from '../lib/recovery'
 import { Key, useI18n } from '../lib/i18n'
-import { TopBar } from '../components/TopBar'
+import { BackButton, TopBar } from '../components/TopBar'
 import { isCaptchaError } from '../components/Turnstile'
 import { TurnstileGate } from '../components/TurnstileGate'
 import { LOGIN_DESIGNS, LoginDesign, loginDesignFor, useAppSettings, useSettingsKnown } from '../lib/appSettings'
@@ -422,12 +422,17 @@ function LoginPage({ captcha, setCaptchaReset }: {
     setMsg(null)
   }
   const phoneMode = via === 'phone'
+  // Back: code step -> the form; sign up / forgot -> log in; plain log in -> the previous page (or home).
+  const loginBack = (codeStep || mode !== 'login') ? () => {
+    if (codeStep) { setCodeStep(false); setMsg(null); return }
+    switchTo('login')
+  } : undefined
 
   if (codeStep) {
     const codeLen = phoneMode ? SMS_OTP_LENGTH : EMAIL_OTP_LENGTH
     return (
       <div className="auth-page">
-        <TopBar />
+        <TopBar back={loginBack ?? true} />
         <main className="auth-wrap">
           <form className="card auth-card" onSubmit={phoneMode ? verifyPhoneCode : verifyCode}>
             <h1 className="auth-title">{phoneMode ? t('phCodeTitle') : t('codeTitle')}</h1>
@@ -459,7 +464,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
   if (forgot) {
     return (
       <div className="auth-page">
-        <TopBar />
+        <TopBar back={loginBack ?? true} />
         <main className="auth-wrap">
           <form className="card auth-card" onSubmit={submit}>
             <h1 className="auth-title">{t('fpTitle')}</h1>
@@ -500,7 +505,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
   const qrSvg = (
     <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true"><g fill="#0d1210"><rect x="0" y="0" width="3" height="3"/><rect x="4" y="0" width="3" height="3"/><rect x="0" y="4" width="3" height="3"/><rect x="4" y="4" width="1" height="1"/><rect x="6" y="5" width="1" height="2"/><rect x="5" y="6" width="1" height="1"/></g><g fill="#fff"><rect x=".7" y=".7" width="1.6" height="1.6"/><rect x="4.7" y=".7" width="1.6" height="1.6"/><rect x=".7" y="4.7" width="1.6" height="1.6"/></g></svg>
   )
-  const lxLogo = <div className="lx-logo"><img src={import.meta.env.BASE_URL + 'logo.svg'} alt="Print by Receipto" width={110} height={44} /></div>
+  const lxLogo = <div className="lx-logo-col"><div className="lx-logo"><img src={import.meta.env.BASE_URL + 'logo.svg'} alt="Print by Receipto" width={110} height={44} /></div><BackButton onBack={loginBack} /></div>
   const lxLang = (
     <div className="lx-lang" role="group" aria-label={t('language')}>
       <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
@@ -665,7 +670,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
   // One box for email or mobile: email + password, or a mobile number that gets an OTP (new number = new account).
   return (
     <div className="auth-page">
-      <TopBar />
+      <TopBar back={loginBack ?? true} />
       <main className="auth-wrap">
         <form className="card auth-card" onSubmit={submit}>
           <h1 className="auth-title">{signup ? t('signupTitle') : t('loginTitle')}</h1>
