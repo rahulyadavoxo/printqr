@@ -428,7 +428,8 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
 .combo-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon-btn.sm { width: 40px; height: 40px; border-radius: 10px; }
 .passport-card { border-top: 4px solid var(--c-violet); }
-.pp-thumb { flex: none; width: 56px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--c-line-2); background: #fff; }
+.passport-card .pp-thumb { flex: none; width: 56px; height: 72px; aspect-ratio: auto; object-fit: cover; border-radius: 8px; border: 1px solid var(--c-line-2); background: #fff; opacity: 1; padding: 0; }
+.passport-card .fname { min-width: 0; flex: 1; }
 .passport-card .fname .link { padding: 4px 0; min-height: 36px; }
 .id-sides { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 10px; }
 .id-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -1239,10 +1240,10 @@ button.ed-top-title:hover { background: var(--c-sunken); }
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); align-content: start; background: var(--c-sunken); }
 @media (max-width: 480px) { .pp-wrap { padding: 0; } .pp-box { border-radius: 0; height: 100%; border: 0; } .pp-grid { grid-template-columns: repeat(2, 1fr); } }
 .pp-page { display: flex; flex-direction: column; gap: 6px; }
-.pp-thumb { position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.414; padding: 0; cursor: pointer; overflow: hidden;
+.pp-page .pp-thumb { position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.414; padding: 0; cursor: pointer; overflow: hidden;
   background: #fff; border: 2px solid var(--c-line-2); border-radius: var(--r-xs); transition: border-color .12s, opacity .12s; opacity: .55; }
 .pp-page.on .pp-thumb { border-color: var(--c-brand); opacity: 1; box-shadow: 0 0 0 2px var(--c-lime); }
-.pp-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pp-page .pp-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .pp-ph { position: absolute; inset: 10%; border-radius: 4px; background: repeating-linear-gradient(#eee 0 6px, transparent 6px 14px); }
 .pp-tick { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
   border: 2px solid var(--c-line-2); background: rgba(255, 255, 255, .9); color: #0b1210; }
