@@ -30,6 +30,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -246,19 +247,33 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
                 if (pendingFiles != null) pendingFiles.onReceiveValue(null);
                 pendingFiles = cb;
                 // <input capture> (editor's Camera button): open the phone's camera app directly, not the file picker.
-                if (params.isCaptureEnabled() && acceptsImages(params) && openCamera()) return true;
-                try {
-                    Intent i = params.createIntent();
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    }
-                    startActivityForResult(Intent.createChooser(i, "Choose file"), PICK_FILES);
-                    return true;
-                } catch (ActivityNotFoundException e) {
-                    pendingFiles = null;
-                    return false;
+                if (params.isCaptureEnabled() && acceptsImages(params)) {
+                    // Declaring CAMERA makes the camera app need it granted: ask first, then open (or fall back to the picker).
+                    if (!hasCamera()) { pendingChooser = params; requestPermissions(new String[] { "android.permission.CAMERA" }, 1004); return true; }
+                    if (openCamera()) return true;
                 }
+                if (startChooser(params)) return true;
+                pendingFiles = null;
+                return false;
+            }
+
+            /** Web camera (UPI QR scan on Setup): only our own bundled pages, only video. */
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                boolean ours = false;
+                try { Uri o = request.getOrigin(); ours = o != null && APP_HOST.equals(o.getHost()); } catch (Exception e) { ours = false; }
+                boolean wantsVideo = false;
+                for (String r : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsVideo = true;
+                if (!ours || !wantsVideo) { request.deny(); return; }
+                if (hasCamera()) { request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); return; }
+                if (pendingCamRequest != null) pendingCamRequest.deny();
+                pendingCamRequest = request;
+                requestPermissions(new String[] { "android.permission.CAMERA" }, 1003);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingCamRequest == request) pendingCamRequest = null;
             }
 
             @Override
@@ -1226,6 +1241,41 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
         if (req == 1002) notifyAnswer();
+        boolean ok = results != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (req == 1003 && pendingCamRequest != null) {
+            PermissionRequest r = pendingCamRequest;
+            pendingCamRequest = null;
+            if (ok) r.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            else r.deny();
+        }
+        if (req == 1004 && pendingChooser != null) {
+            WebChromeClient.FileChooserParams p = pendingChooser;
+            pendingChooser = null;
+            if (ok && openCamera()) return;
+            if (!startChooser(p) && pendingFiles != null) { pendingFiles.onReceiveValue(null); pendingFiles = null; }
+        }
+    }
+
+    private PermissionRequest pendingCamRequest;
+    private WebChromeClient.FileChooserParams pendingChooser;
+
+    private boolean hasCamera() {
+        return checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** The normal file picker for an <input type=file>. */
+    private boolean startChooser(WebChromeClient.FileChooserParams params) {
+        try {
+            Intent i = params.createIntent();
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            startActivityForResult(Intent.createChooser(i, "Choose file"), PICK_FILES);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            return false;
+        }
     }
 
     private static boolean acceptsImages(WebChromeClient.FileChooserParams params) {
