@@ -330,6 +330,11 @@ function LoginPage({ captcha, setCaptchaReset }: {
     })
   }, [nav])
 
+  /** Never leave the button on "Please wait": a stuck network call gives up after 30 s. */
+  function timed<T>(p: Promise<T>, ms = 30000): Promise<T> {
+    return Promise.race([p, new Promise<T>((_, rej) => window.setTimeout(() => rej(new Error(t('slowNet'))), ms))])
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (idErr) { setIdTouched(true); setMsg(null); return }
@@ -343,17 +348,17 @@ function LoginPage({ captcha, setCaptchaReset }: {
     setMsg(null)
     try {
       if (mode === 'forgot') {
-        const { error } = await sendResetEmail(email, captcha)
+        const { error } = await timed(sendResetEmail(email, captcha))
         if (error) throw error
         setMsg({ text: t('fpSent'), error: false })
         return
       }
       if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await timed(supabase.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: PUBLIC_BASE, captchaToken: captcha || undefined, data: { mail_lang: lang, ...(fullName.trim() ? { full_name: fullName.trim() } : {}) } }
-        })
+        }))
         if (error) throw error
         if (!data.session) {
           // Email confirmation is on: ask for the code we just mailed.
@@ -367,7 +372,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
         nav('/setup')
       } else {
         const creds = idIsPhone ? { phone: `+91${number}`, password } : { email, password }
-        const { error } = await supabase.auth.signInWithPassword({ ...creds, options: { captchaToken: captcha || undefined } })
+        const { error } = await timed(supabase.auth.signInWithPassword({ ...creds, options: { captchaToken: captcha || undefined } }))
         if (error) throw error
         offerSavePassword(idIsPhone ? `+91${number}` : email.trim(), password)
         nav('/dashboard')
@@ -384,6 +389,9 @@ function LoginPage({ captcha, setCaptchaReset }: {
   async function google() {
     setBusy(true)
     setMsg(null)
+    // Windows app: login finishes in the browser, so don't lock the form while we wait for it.
+    const desktop = /Electron/i.test(navigator.userAgent)
+    const unlock = desktop ? window.setTimeout(() => { setBusy(false); setMsg({ text: t('googleInBrowser'), error: false }) }, 3000) : 0
     try {
       const r = await signInWithGoogle(PUBLIC_BASE, captcha)
       if (r === 'done') nav('/dashboard')
@@ -397,11 +405,13 @@ function LoginPage({ captcha, setCaptchaReset }: {
         const text = isCaptchaError(e) ? t('captchaFail')
           : /no_?credential|no credentials available/i.test(m) ? t('googleFailNoAccount')
           : /reauth/i.test(m) ? t('googleFailReauth')
+          : m === 'desktop_old' ? t('googleDesktopOld')
           : t('googleFail')
         setMsg({ text, error: true })
       }
       setCaptchaReset((n) => n + 1)
     }
+    window.clearTimeout(unlock)
     setBusy(false)
   }
 

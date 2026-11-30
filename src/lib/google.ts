@@ -56,6 +56,8 @@ export async function signInWithGoogle(redirectTo: string, captchaToken?: string
   }
   // Windows app 4+: Google's page is blocked inside apps, so sign in in the normal browser and get the code back.
   const desk = (window as unknown as { PQDesktop?: DesktopAuth }).PQDesktop
+  // Old Windows app (no browser hand-off): Google blocks its page inside the app, so ask for an update instead.
+  if (/Electron/i.test(navigator.userAgent) && !(desk?.openAuth && desk.onAuth)) throw new Error('desktop_old')
   if (desk?.openAuth && desk.onAuth) {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -63,7 +65,7 @@ export async function signInWithGoogle(redirectTo: string, captchaToken?: string
     })
     if (error || !data?.url) throw error || new Error('google')
     const code = await new Promise<string>((resolve, reject) => {
-      const timer = window.setTimeout(() => { off(); reject(new Error('cancel')) }, 10 * 60 * 1000)
+      const timer = window.setTimeout(() => { off(); reject(new Error('cancel')) }, 5 * 60 * 1000)
       const off = desk.onAuth!((d) => {
         window.clearTimeout(timer); off()
         if (d?.code) resolve(d.code)
