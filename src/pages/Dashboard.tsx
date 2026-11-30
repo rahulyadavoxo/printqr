@@ -991,6 +991,8 @@ export default function Dashboard() {
       {!IN_APP && (
         <footer className="dash-status no-print" aria-label={t('menu')}>
           <span>{t('dActive')}: {activeCount ?? 0}</span>
+          {/* Orders puts its "Finished / cancelled" toggle here (centre of the bar) */}
+          <span id="status-mid" className="status-mid" />
           {!staff && (
             <button type="button" className="end status-help" onClick={() => setHelpOpen(true)} title={t('supTitle')} aria-label={t('supTitle')}>
               <Icon name="mail" size={14} /> <span>{t('supTitle')}</span>{supUnread > 0 && <i className="status-dot" aria-hidden="true" />}
@@ -1505,6 +1507,17 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
   const shown = orders.filter((o) => matchesCounter(o, activeFilter))
   const active = shown.filter((o) => ['received', 'printing', 'ready'].includes(o.status))
   const finished = shown.filter((o) => ['done', 'cancelled'].includes(o.status))
+  // Computer web / Windows app: the toggle sits in the middle of the bottom status bar.
+  const doneRef = useRef<HTMLDivElement>(null)
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (IN_APP) return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const pick = () => setStatusSlot(mq.matches ? document.getElementById('status-mid') : null)
+    pick()
+    mq.addEventListener('change', pick)
+    return () => mq.removeEventListener('change', pick)
+  }, [])
   const allActive = orders.filter((o) => ['received', 'printing', 'ready'].includes(o.status)).length
   useEffect(() => { if (loaded) onCount?.(allActive) }, [loaded, allActive]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1595,8 +1608,19 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
           {showDone ? t('hideFinished') : t('showFinished', { n: finished.length })}
         </button>
       )}
+      {finished.length > 0 && statusSlot && createPortal(
+        <button type="button" className={'status-done' + (showDone ? ' on' : '')} aria-pressed={showDone}
+          onClick={() => {
+            const next = !showDone
+            setShowDone(next)
+            if (next) setTimeout(() => doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+          }}>
+          <Icon name="check" size={14} /> <span>{showDone ? t('hideFinished') : t('showFinished', { n: finished.length })}</span>
+        </button>,
+        statusSlot
+      )}
       {showDone && (
-        <div className="orders-grid">
+        <div className="orders-grid" ref={doneRef}>
           {finished.map((o) => (
             <OrderCard key={o.id} o={o} keepHours={keepHours} lang={lang} onStatus={setStatus} onOpen={openFile} onDownload={downloadFile} onDelete={deleteFiles} onPrint={desk ? printDirect : undefined} onStart={startPrinting} onBlock={blockSender} onPaid={setPaid} onReport={setReporting} printingId={printingId} />
           ))}
