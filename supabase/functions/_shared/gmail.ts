@@ -155,7 +155,7 @@ const FOOT: Record<MailLang, { tag: string; why: string; lang: string }> = {
 function founderSig(lang: MailLang): string {
   const hi = lang === 'hi'
   const chip = 'display:inline-block;font-size:11px;font-weight:700;color:#14170f;text-decoration:none;border:1px solid #14170f;border-radius:11px;padding:2px 8px'
-  const img = (f: string) => `${SITE_URL}${f}?v=4`
+  const img = (f: string) => `${SITE_URL}${f}?v=5`
   return `<tr><td style="padding:0 32px 30px;font-family:${FONT}">
 <div style="border-top:1px solid #e7eadf;padding-top:22px;font-size:15px;color:#2b3427;margin-bottom:14px">${hi ? 'धन्यवाद,' : 'Thanks,'}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#14170f"><tr>
