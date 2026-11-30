@@ -226,22 +226,24 @@ export function idcardPreview(side: HTMLCanvasElement): string {
   return c.toDataURL('image/jpeg', 0.85)
 }
 
+const CARD_MARGIN = mm(12)
+
 /**
- * One A4 page at 300 dpi: the front above the back (if given), each at real card size, centred,
- * with a thin dashed cut line on the card edge. A side cropped upright (taller than wide) is printed
- * as an upright card (54 x 85.6 mm). The shop prints it at 100% (no scaling), `copies` times.
+ * One A4 page at 300 dpi, each side at real card size with a thin dashed cut line on the card edge:
+ * front and back side by side at the top (front top-left, back top-right); a front alone sits at the
+ * top centre. A side cropped upright (taller than wide) is printed as an upright card (54 x 85.6 mm).
+ * The shop prints it at 100% (no scaling), `copies` times.
  */
 export async function idcardSheetPdf(front: HTMLCanvasElement, back: HTMLCanvasElement | null): Promise<Blob> {
   const sides = back ? [front, back] : [front]
   const sizes = sides.map((s) => (s.height > s.width ? { w: CARD_H, h: CARD_W } : { w: CARD_W, h: CARD_H }))
-  const blockH = sizes.reduce((n, z) => n + z.h, 0) + CARD_GAP * (sides.length - 1)
   const { c, g } = canvas(SHEET_W, SHEET_H)
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, SHEET_W, SHEET_H)
-  let y = Math.round((SHEET_H - blockH) / 2)
+  const y = CARD_MARGIN
   sides.forEach((side, i) => {
     const { w, h } = sizes[i]
-    const x = Math.round((SHEET_W - w) / 2)
+    const x = sides.length === 1 ? Math.round((SHEET_W - w) / 2) : i === 0 ? CARD_MARGIN : SHEET_W - CARD_MARGIN - w
     g.drawImage(side, x, y, w, h)
     g.save()
     g.strokeStyle = '#9ca3af'
@@ -253,7 +255,6 @@ export async function idcardSheetPdf(front: HTMLCanvasElement, back: HTMLCanvasE
     else g.rect(x - 1, y - 1, w + 2, h + 2)
     g.stroke()
     g.restore()
-    y += h + CARD_GAP
   })
   const jpeg = await toJpeg(c, 0.92)
   c.width = c.height = 1
