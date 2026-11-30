@@ -3244,3 +3244,41 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .su-pm-blank { display: inline-block; width: 62%; height: .7em; border-radius: 6px; background: rgba(13, 18, 16, .08); vertical-align: middle; }
 .su-pm-blank.sm { width: 44%; height: .6em; }
 [data-theme="dark"] .su-pm-blank { background: rgba(255, 255, 255, .1); }
+
+/* Setup on computers: the whole form + poster fit one screen (no scroll). Back floats under the logo
+   instead of taking a row, the card is tighter, and short screens get smaller spacing. */
+@media (min-width: 901px) {
+  .su-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  .su-page .topbar-back { position: absolute; top: calc(var(--topbar-h) + 4px); left: 0; padding-top: 6px; }
+  .su-wrap { flex: 1; min-height: 0; width: 100%; align-items: center; align-content: center; padding: 8px 16px 16px; gap: 40px; }
+  .su-card { padding: 22px 26px 16px; }
+  .su-stx { margin-top: 8px; }
+  .su-h1 { margin: 8px 0 4px; font-size: 30px; }
+  .su-sub { margin-bottom: 4px; }
+  .su-card .field { margin: 12px 0; }
+  .su-card .field input { min-height: 46px; }
+  .su-scan { width: 46px; }
+  .su-sec { margin-top: 14px; padding-top: 12px; }
+  .su-cta { margin-top: 10px; min-height: 48px; }
+  .su-sw { margin-top: 10px; padding-top: 10px; }
+  .su-prev { position: static; }
+}
+@media (min-width: 901px) and (max-width: 1239px) {
+  /* Narrow computers: the card starts near the left edge, so keep Back in its own (short) row */
+  .su-page .topbar-back { position: static; padding-top: 6px; }
+}
+@media (min-width: 901px) and (max-height: 760px) {
+  .su-sub { display: none; }
+  .su-card .field { margin: 8px 0; }
+  .su-card .field input { min-height: 42px; }
+  .su-scan { width: 42px; }
+  .su-card .field .hint { margin-top: 3px; }
+  .su-pm-qr { width: 160px; height: 160px; }
+  .su-pm-qr svg { width: 140px; height: 140px; }
+  .su-pm-top { padding: 10px 0; }
+  .su-pm-body { padding-top: 14px; }
+}
+@media (min-width: 901px) and (max-height: 640px) {
+  /* Very short windows: never cut the form off; let it scroll instead */
+  .su-page { height: auto; min-height: 100vh; overflow: visible; }
+}
