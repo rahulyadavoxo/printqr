@@ -177,7 +177,7 @@ export default function Upload() {
   }
   const [dragging, setDragging] = useState(false)
   const [combine, setCombine] = useState(true)
-  const [combo, setCombo] = useState<Opts>({ copies: 1, color: true, duplex: false, binding: false, lamination: false })
+  const [combo, setCombo] = useState<Opts>({ copies: 1, color: false, duplex: false, binding: false, lamination: false })
   const [passport, setPassport] = useState<Passport | null>(null)
   const [idcard, setIdcard] = useState<IdCard | null>(null)
   /** Photo being cropped for one side of the ID card. */
@@ -254,7 +254,8 @@ export default function Upload() {
         counting: kind !== 'image',
         pages: null,
         copies: 1,
-        color: kind === 'image',
+        // Every upload starts in B/W; the customer taps Color if they want it.
+        color: false,
         duplex: false,
         binding: false,
         lamination: false
@@ -324,7 +325,7 @@ export default function Upload() {
   function onIdCropped(side: 'front' | 'back', card: HTMLCanvasElement) {
     setIdCrop(null)
     const s: IdSide = { card, preview: idcardPreview(card) }
-    if (side === 'front') setIdcard((c) => (c ? { ...c, front: s } : { front: s, back: null, copies: 1, color: true }))
+    if (side === 'front') setIdcard((c) => (c ? { ...c, front: s } : { front: s, back: null, copies: 1, color: false }))
     else setIdcard((c) => (c ? { ...c, back: s } : c))
   }
 

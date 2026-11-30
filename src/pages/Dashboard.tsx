@@ -1330,7 +1330,10 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
     setPrintingId(null)
     if (ok) {
       setInfo(t('dpSent', { token: o.token }))
-      if (!claimed && o.status === 'received') void setStatus(o, 'printing')
+      // Start printing (Pro / Plus): every file went to the printer, so the order is Ready for the customer
+      // and the card only offers Handed over.
+      if (claimed) void setStatus(o, 'ready')
+      else if (o.status === 'received') void setStatus(o, 'printing')
     } else if (claimed) {
       // Nothing (or not everything) reached the printer: put the order back so it can be started again.
       setOrders((l) => l.map((x) => (x.id === o.id ? { ...x, status: 'received' } : x)))
@@ -1406,16 +1409,20 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
     // with --kiosk-printing it goes straight to the default printer with no print window.
     if (!desk && !IN_APP && canPrint && autoPrintAllowed && !o.files_deleted && files.length) {
       if (printingId || !(await claimForPrint(o))) return
-      return webPrint(files)
+      if (await webPrint(files)) return setStatus(o, 'ready')
+      // A file could not be read: put the order back so it can be started again.
+      setOrders((l) => l.map((x) => (x.id === o.id ? { ...x, status: 'received' } : x)))
+      await supabase.from('orders').update({ status: 'received', updated_at: new Date().toISOString() }).eq('id', o.id).eq('status', 'printing')
+      return
     }
     return setStatus(o, 'printing')
   }
 
   /** Website: print order files through a hidden frame (PDF and images), one after another. */
-  async function webPrint(files: OrderFile[]) {
+  async function webPrint(files: OrderFile[]): Promise<boolean> {
     for (const f of files) {
       const { data, error } = await supabase.storage.from('uploads').download(f.storage_path)
-      if (error || !data) { setErr(error ? te(error) : t('fileOpenFail')); return }
+      if (error || !data) { setErr(error ? te(error) : t('fileOpenFail')); return false }
       const pdf = /\.pdf$/i.test(f.file_name)
       const fileUrl = URL.createObjectURL(pdf ? new Blob([data], { type: 'application/pdf' }) : data)
       const n = Math.min(20, Math.max(1, f.copies || 1))
@@ -1451,6 +1458,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
         if (frameUrl !== fileUrl) URL.revokeObjectURL(frameUrl)
       }, 125000)
     }
+    return true
   }
 
   async function downloadFile(path: string, name: string) {
