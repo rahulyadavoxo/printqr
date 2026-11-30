@@ -1830,7 +1830,7 @@ function OrderCard(props: {
       {o.note && <p className="note"><Icon name="note" size={16} /> <span>{o.note}</span></p>}
       <ul className="files oc-files">
         {files.map((f, fi) => (
-          <li key={f.id}>
+          <li key={f.id} className={!f.color && f.item_kind !== 'passport' ? 'pv-bw' : undefined}>
             <div className="oc-fr">
               {!noFiles && isImageName(f.file_name)
                 ? <StoredImageThumb path={f.storage_path} name={f.file_name} onOpen={() => setViewer({ start: fi, only: true })} />
@@ -1882,7 +1882,7 @@ function OrderCard(props: {
       )}
       {viewer && (
         <OrderViewer
-          files={(viewer.only ? [files[viewer.start]] : files).map((f) => ({ path: f.storage_path, name: f.file_name }))}
+          files={(viewer.only ? [files[viewer.start]] : files).map((f) => ({ path: f.storage_path, name: f.file_name, bw: !f.color && f.item_kind !== 'passport' }))}
           start={viewer.only ? 0 : viewer.start} canEdit={canEdit} onClose={() => setViewer(null)} onOther={onOpen} />
       )}
       {held && !o.files_deleted && <p className="small files-gone fr-held"><Icon name="shield" size={15} /> {t('frHeld')}</p>}

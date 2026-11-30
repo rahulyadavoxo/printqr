@@ -12,10 +12,12 @@ type Props = {
   initial: number[] | null
   onDone: (pages: number[] | null) => void
   onCancel: () => void
+  /** B/W print: pages shown in grey, as they will print */
+  bw?: boolean
 }
 
 /** Full-screen preview of every page of a PDF; the customer ticks the pages to print (or All). */
-export default function PagePicker({ file, total, initial, onDone, onCancel }: Props) {
+export default function PagePicker({ file, total, initial, onDone, onCancel, bw = false }: Props) {
   const { t, tn } = useI18n()
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [failed, setFailed] = useState(false)
@@ -118,7 +120,7 @@ export default function PagePicker({ file, total, initial, onDone, onCancel }: P
   }
 
   return (
-    <div className="pp-wrap" role="dialog" aria-modal="true" aria-label={t('ppkTitle')}>
+    <div className={`pp-wrap${bw ? ' pv-bw' : ''}`} role="dialog" aria-modal="true" aria-label={t('ppkTitle')}>
       <div className="pp-scrim" onClick={onCancel} />
       <div className="pp-box">
         <div className="pp-head">

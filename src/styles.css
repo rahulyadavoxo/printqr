@@ -3407,3 +3407,6 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .ov-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.35); }
 .ov-dots i.on { background: #fff; }
 @media (max-width: 640px) { .ov-nav { display: none; } }
+
+/* Black & white files: pictures and pages shown in grey everywhere (customer preview + shop), as they will print */
+.pv-bw img, .pv-bw canvas, img.pv-bw { filter: grayscale(1); }

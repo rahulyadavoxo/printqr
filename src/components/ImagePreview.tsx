@@ -6,14 +6,15 @@ import Icon from './Icon'
 import ZoomPan from './ZoomPan'
 import { thumbPath } from '../lib/thumb'
 
-export type ViewImg = { src: string; name: string }
+/** bw: show in grey, as a black & white print will look */
+export type ViewImg = { src: string; name: string; bw?: boolean }
 
 const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i
 /** Pictures the browser can draw (HEIC etc. stay as plain file names). */
 export const isImageName = (name: string) => IMG_EXT.test(name)
 
 /** Full-screen picture preview: pinch / double-tap / wheel to zoom, drag to move; a tap (when not zoomed), the X or Escape closes it. */
-export function ImageLightbox({ src, name, onClose }: ViewImg & { onClose: () => void }) {
+export function ImageLightbox({ src, name, bw, onClose }: ViewImg & { onClose: () => void }) {
   const { t } = useI18n()
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -24,7 +25,7 @@ export function ImageLightbox({ src, name, onClose }: ViewImg & { onClose: () =>
   }, [onClose])
   // Portal to <body> so a parent card's transform/overflow can't trap the fixed overlay
   return createPortal(
-    <div className="img-lightbox" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
+    <div className={`img-lightbox${bw ? ' pv-bw' : ''}`} role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
       <button type="button" className="img-lightbox-x" aria-label={t('close')} title={t('close')} onClick={onClose}><Icon name="x" size={22} /></button>
       <ZoomPan src={src} alt={name} className="img-lightbox-zoom" onTap={onClose} />
       <span className="img-lightbox-name">{name}</span>

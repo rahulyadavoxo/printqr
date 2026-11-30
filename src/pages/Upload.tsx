@@ -685,11 +685,11 @@ export default function Upload() {
                   <span className="muted small">{tn('uPages_one', 'uPages_other', images.length)} · A4</span>
                 </div>
               </div>
-              <ul className="combo-list">
+              <ul className={`combo-list${combo.color ? '' : ' pv-bw'}`}>
                 {images.map((it, i) => (
                   <li key={it.key}>
                     <span className="combo-num">{i + 1}</span>
-                    <LocalImageThumb file={it.file} small onOpen={setViewImg} />
+                    <LocalImageThumb file={it.file} small onOpen={(v) => setViewImg({ ...v, bw: !combo.color })} />
                     <span className="combo-name">{it.file.name}</span>
                     <span className="small muted">{sizeText(it.file.size)}</span>
                     <button type="button" className="icon-btn sm" aria-label={t('uRemove')} title={t('uRemove')}
@@ -711,9 +711,9 @@ export default function Upload() {
 
           {priced.map(({ it, pages, price }) => (
             <div className="card file-card" key={it.key}>
-              <div className="file-top">
+              <div className={`file-top${it.kind === 'image' && !it.color ? ' pv-bw' : ''}`}>
                 {it.kind === 'image'
-                  ? <LocalImageThumb file={it.file} fallback={<FileBadge kind="image" />} onOpen={setViewImg} />
+                  ? <LocalImageThumb file={it.file} fallback={<FileBadge kind="image" />} onOpen={(v) => setViewImg({ ...v, bw: !it.color })} />
                   : <FileBadge kind={it.kind} />}
                 <div className={`fname${it.kind === 'image' ? ' is-img' : ''}`}>
                   <strong>{it.file.name}</strong>
@@ -809,7 +809,7 @@ export default function Upload() {
                 <button type="button" className="icon-btn" aria-label={t('uRemove')} title={t('uRemove')}
                   onClick={() => setIdcard(null)} disabled={busy}><Icon name="x" size={18} /></button>
               </div>
-              <div className="id-sides">
+              <div className={`id-sides${idcard.color ? '' : ' pv-bw'}`}>
                 <div className="id-side">
                   <img className="id-thumb" src={idcard.front.preview} alt={t('idFront')} />
                   <span className="small"><strong>{t('idFront')}</strong> · <button type="button" className="link small" onClick={() => idFrontRef.current?.click()} disabled={busy}>{t('idChange')}</button></span>
@@ -950,10 +950,10 @@ export default function Upload() {
       {pickItem && (
         <PagePicker key={pickItem.key} file={pickItem.file} total={pickItem.totalPages} initial={pickItem.pages}
           onDone={(pages) => { update(pickItem.key, { pages }); closePicker(pickItem.key) }}
-          onCancel={() => closePicker(pickItem.key)} />
+          onCancel={() => closePicker(pickItem.key)} bw={!pickItem.color} />
       )}
 
-      {viewImg && <ImageLightbox src={viewImg.src} name={viewImg.name} onClose={() => setViewImg(null)} />}
+      {viewImg && <ImageLightbox src={viewImg.src} name={viewImg.name} bw={viewImg.bw} onClose={() => setViewImg(null)} />}
     </>,
     hasItems ? 'has-sticky' : ''
   )

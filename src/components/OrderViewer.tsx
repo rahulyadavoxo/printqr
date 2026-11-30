@@ -7,7 +7,8 @@ import Icon from './Icon'
 import ZoomPan from './ZoomPan'
 import { isImageName } from './ImagePreview'
 
-export type ViewFile = { path: string; name: string }
+/** bw: a black & white file is shown in grey, as it prints */
+export type ViewFile = { path: string; name: string; bw?: boolean }
 
 const isPdf = (n: string) => /\.pdf$/i.test(n)
 const editable = (n: string) => isImageName(n) || isPdf(n)
@@ -139,7 +140,7 @@ export default function OrderViewer({ files, start = 0, canEdit, onClose, onOthe
       {err && <p className="ov-err">{err}</p>}
       <div className="ov-track" ref={track} onScroll={onScroll}>
         {files.map((x) => (
-          <div className="ov-slide" key={x.path}><Slide f={x} zoom={single} onOther={onOther} /></div>
+          <div className={`ov-slide${x.bw ? ' pv-bw' : ''}`} key={x.path}><Slide f={x} zoom={single} onOther={onOther} /></div>
         ))}
       </div>
       {!single && (
