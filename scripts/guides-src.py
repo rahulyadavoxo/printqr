@@ -172,6 +172,84 @@ GUIDES = [
 <h2>Show the price before you print</h2>
 <p>Most counter arguments are about price after printing. When customers send files by QR on print.receipto.in, they see the total from your rates before sending, so the price is settled up front. Review your rates whenever paper or ink prices change.</p>
 '''),
+  dict(slug='scan-documents-with-phone',
+    title='How to scan documents with your phone so they print clearly',
+    desc='Take sharp, straight, readable phone scans of forms, certificates and notes that print cleanly at any print shop.',
+    body='''
+<p>Half the prints that come out grey, tilted or cut off started as a quick phone photo of a page. You do not need a scanner. You need light, a straight angle and the right app setting.</p>
+<h2>Light comes first</h2>
+<ul>
+<li>Use daylight near a window, or a bright room light behind you, not above the page. A light directly above throws your phone's shadow on the paper.</li>
+<li>Turn off the flash. It makes a bright spot in the middle and leaves the corners dark.</li>
+</ul>
+<h2>Hold the phone straight</h2>
+<p>Put the page flat on a dark table so its edges stand out. Hold the phone parallel to the page, directly above the middle. A tilted phone makes the top of the page look narrower than the bottom, and the print looks crooked.</p>
+<h2>Use a scan mode</h2>
+<p>Google Drive on Android has a Scan button, the iPhone Notes and Files apps have Scan Documents, and many phone cameras have a document mode. These find the edges, straighten the page and whiten the background. Save the result as a PDF, which keeps several pages together in the right order.</p>
+<h2>Check before you send</h2>
+<ul>
+<li>Zoom in on the smallest text. If you cannot read it on the phone, it will not be readable on paper.</li>
+<li>Make sure no finger, table edge or shadow is inside the page.</li>
+<li>For a signature or stamp, check it did not get washed out by the whitening filter.</li>
+</ul>
+<h2>Colour or black and white?</h2>
+<p>For text documents, black and white is cheaper and often looks sharper. Use colour only when the colour matters, such as a stamped certificate or a photo. See <a href="/guides/black-and-white-or-colour">when to choose colour</a>.</p>
+<p>When the scan is ready, send it to the shop by QR code and pick only the pages you need. See <a href="/guides/print-pdf-from-phone">printing a PDF from your phone</a>.</p>
+'''),
+  dict(slug='black-and-white-or-colour',
+    title='Black and white or colour printing: which should you choose?',
+    desc='When colour printing is worth paying for, when black and white is better, and how to avoid surprise costs on mixed documents.',
+    body='''
+<p>Colour pages usually cost several times more than black and white at a print shop. Choosing well for each job saves money without making your documents look worse.</p>
+<h2>Choose black and white for</h2>
+<ul>
+<li>Notes, assignments, question papers and most forms.</li>
+<li>Resumes, unless the design depends on colour. A clean black and white resume reads well.</li>
+<li>Admit cards and hall tickets, unless the instructions ask for colour.</li>
+<li>Long PDFs where only a few pages have small colour logos.</li>
+</ul>
+<h2>Choose colour for</h2>
+<ul>
+<li>Photos, passport photo sheets and anything with a face that must be recognised.</li>
+<li>Certificates or documents where a coloured stamp or seal must be visible.</li>
+<li>Charts and maps where colours carry meaning.</li>
+<li>Posters, invitations and project covers.</li>
+</ul>
+<h2>Mixed documents</h2>
+<p>A project report may need colour only on the cover and on a few chart pages. Send two orders: the colour pages in colour and the rest in black and white. On print.receipto.in you can pick the pages for each order from the same PDF, so you do not pay colour rates for plain text pages.</p>
+<h2>How black and white previews help</h2>
+<p>When you choose black and white, the preview shows your pages in grey. Check that coloured text, light highlights and charts are still readable. Yellow highlighter and light colours often disappear in black and white.</p>
+<h2>For shop owners</h2>
+<p>Put your black and white and colour rates on the screen customers see before they send. Customers who see the difference choose better, and there are fewer disputes at the counter. See <a href="/guides/set-print-rates">setting print rates</a>.</p>
+'''),
+  dict(slug='printer-problems-print-shop',
+    title='Common printer problems at a print shop and quick fixes',
+    desc='Paper jams, faded prints, lines on pages, wrong page size and slow printing: everyday fixes for cyber cafe and print shop owners.',
+    body='''
+<p>A printer that stops in the middle of a rush loses customers. Most everyday problems have quick fixes that do not need a technician. Always follow your printer maker's manual, and switch the printer off before reaching inside.</p>
+<h2>Paper jams</h2>
+<ul>
+<li>Pull jammed paper out slowly in the direction it travels, so no small piece is left inside.</li>
+<li>Fan the paper stack before loading, and do not overfill the tray.</li>
+<li>Damp paper jams more. Keep reams sealed and away from the floor in the monsoon.</li>
+</ul>
+<h2>Faded or patchy prints</h2>
+<ul>
+<li>On a laser printer, take out the toner cartridge and rock it gently side to side to spread the toner.</li>
+<li>On an ink tank printer, run the head cleaning from the printer's own menu or software, then print a nozzle check page.</li>
+<li>Check the print quality setting is not on draft or toner save.</li>
+</ul>
+<h2>Lines or marks on every page</h2>
+<p>A line in the same place on every page usually points to a dirty or scratched drum, or a dirty glass on the scanner side of a copier. Clean the scanner glass with a soft cloth. A scratched drum needs replacing.</p>
+<h2>Wrong size or cut-off pages</h2>
+<p>Many PDFs from phones are in Letter size, not A4. In the print window, choose A4 and "Fit to printable area" for documents, but use actual size (100%) for passport photos and ID cards, where the size must be exact.</p>
+<h2>Slow printing during a rush</h2>
+<ul>
+<li>Print large PDFs in black and white mode when colour is not needed. Colour processing is slower.</li>
+<li>Keep the shop computer free of old downloads and unused programs.</li>
+<li>Take orders by QR code so the next customer's files are already waiting, instead of each customer opening WhatsApp at the counter.</li>
+</ul>
+'''),
 ]
 
 CSS = '''*{box-sizing:border-box}body{margin:0;font:17px/1.65 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d2420;background:#f7f5ef}
