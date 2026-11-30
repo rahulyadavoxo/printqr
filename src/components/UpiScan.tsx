@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
+import zxingWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { useI18n } from '../lib/i18n'
 
 /** UPI ID from a UPI QR (upi://pay?pa=...) or a plain "name@bank" text. Empty when it is not a UPI QR. */
@@ -51,11 +52,49 @@ function decodeJs(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanv
   return readCrop(src, (w - side) / 2, (h - side) / 2, side, side, 900, canvas)
 }
 
+type ZxReader = typeof import('zxing-wasm/reader')
+let zx: Promise<ZxReader | null> | null = null
+/** ZXing (C++ in WebAssembly, bundled): far better than jsQR on blurry, glary phone screens and small QRs. */
+function zxing(): Promise<ZxReader | null> {
+  if (!zx) {
+    zx = import('zxing-wasm/reader').then((m) => {
+      m.setZXingModuleOverrides({ locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? zxingWasmUrl : prefix + path) })
+      return m
+    }).catch(() => null)
+  }
+  return zx
+}
+
+async function readZx(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, canvas: HTMLCanvasElement, flip: boolean): Promise<string> {
+  const m = await zxing()
+  if (!m) return ''
+  const w = Math.max(1, Math.round(sw)), h = Math.max(1, Math.round(sh))
+  canvas.width = w; canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return ''
+  ctx.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0)
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  try {
+    const r = await m.readBarcodes(ctx.getImageData(0, 0, w, h), { formats: ['QRCode'], tryHarder: true, tryInvert: true, tryRotate: true, tryDownscale: true, maxNumberOfSymbols: 1 })
+    return r.find((x) => x.isValid && x.text)?.text || ''
+  } catch {
+    return ''
+  }
+}
+
 async function decode(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement): Promise<string> {
   const d = nativeDetector()
   if (d) {
-    try { const r = await d.detect(src); if (r[0]?.rawValue) return r[0].rawValue } catch { /* fall back to jsQR */ }
+    try { const r = await d.detect(src); if (r[0]?.rawValue) return r[0].rawValue } catch { /* fall back */ }
   }
+  // Centre (where the box is) at full detail, then the whole picture. ZXing reads mirrored QRs by itself.
+  const flip = false
+  const side = Math.min(w, h) * 0.8
+  const a = await readZx(src, (w - side) / 2, (h - side) / 2, side, side, canvas, flip)
+  if (a) return a
+  const b = await readZx(src, 0, 0, w, h, canvas, flip)
+  if (b) return b
   return decodeJs(src, w, h, canvas)
 }
 
