@@ -990,15 +990,15 @@ export default function Dashboard() {
       {/* Desktop web + Windows app only (CSS hides it below 1024px and in the Android app): VS Code style status bar */}
       {!IN_APP && (
         <footer className="dash-status no-print" aria-label={t('menu')}>
-          <span>{t('dActive')}: {activeCount ?? 0}</span>
-          {/* Orders puts its "Finished / cancelled" toggle here (centre of the bar) */}
+          <span className="status-cap">{t('dActive')}: {activeCount ?? 0}</span>
+          {/* Orders puts its "Finished / cancelled" toggle here, right after Active orders */}
           <span id="status-mid" className="status-mid" />
           {!staff && (
             <button type="button" className="end status-help" onClick={() => setHelpOpen(true)} title={t('supTitle')} aria-label={t('supTitle')}>
               <Icon name="mail" size={14} /> <span>{t('supTitle')}</span>{supUnread > 0 && <i className="status-dot" aria-hidden="true" />}
             </button>
           )}
-          {!staff && ready && <span>{planLabel}</span>}
+          {!staff && ready && <span className="status-cap">{planLabel}</span>}
         </footer>
       )}
       {!IN_APP && !staff && helpOpen && <HelpPopup onClose={() => setHelpOpen(false)} />}
@@ -1615,7 +1615,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
             setShowDone(next)
             if (next) setTimeout(() => doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
           }}>
-          <Icon name="check" size={14} /> <span>{showDone ? t('hideFinished') : t('showFinished', { n: finished.length })}</span>
+          {showDone ? t('hideFinished') : t('showFinished', { n: finished.length })}
         </button>,
         statusSlot
       )}

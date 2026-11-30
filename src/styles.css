@@ -3357,13 +3357,17 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 [data-theme="dark"] .oc-cf button { background: var(--c-surface); color: var(--c-ink); }
 @media (prefers-reduced-motion: reduce) { .oc-btn, .oc-fa button { transition: none; } }
 
-/* Computer: "Finished / cancelled" toggle sits in the middle of the bottom status bar (in-page button hidden there) */
+/* Computer status bar: every item is a capsule on one line (no wrapping); Finished / cancelled sits right after Active orders */
 @media (min-width: 1024px) {
-  html:not(.in-app) .dash .dash-status .status-mid { position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%); display: flex; align-items: center; }
+  html:not(.in-app) .dash .dash-status { gap: 8px; white-space: nowrap; overflow: hidden; }
+  html:not(.in-app) .dash .dash-status .status-mid { display: flex; align-items: center; flex: none; }
   html:not(.in-app) .dash .dash-status .status-mid:empty { display: none; }
-  html:not(.in-app) .dash .status-done { display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 10px; border: 0; background: none;
-    font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
-  html:not(.in-app) .dash .status-done:hover { background: var(--c-sunken); color: var(--c-ink); }
-  html:not(.in-app) .dash .status-done.on { color: var(--c-green); font-weight: 650; }
+  html:not(.in-app) .dash .dash-status .status-cap,
+  html:not(.in-app) .dash .dash-status .status-help,
+  html:not(.in-app) .dash .status-done { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 20px; padding: 0 10px; border: 1px solid var(--c-line-2);
+    border-radius: 999px; background: var(--c-surface, transparent); font: inherit; font-size: 12px; line-height: 1; color: inherit; white-space: nowrap; }
+  html:not(.in-app) .dash .dash-status .status-help, html:not(.in-app) .dash .status-done { cursor: pointer; }
+  html:not(.in-app) .dash .dash-status .status-help:hover, html:not(.in-app) .dash .status-done:hover { background: var(--c-sunken); color: var(--c-ink); }
+  html:not(.in-app) .dash .status-done.on { color: var(--c-green); border-color: currentColor; font-weight: 650; }
   html:not(.in-app) .dash .show-done { display: none; }
 }
