@@ -163,10 +163,25 @@ function cropped(img: HTMLImageElement, w: number, h: number) {
   let ch = sh
   if (sw / sh > ratio) cw = sh * ratio
   else ch = sw / ratio
+  // Big phone photos: shrink in halves first so the small photo stays sharp (one big jump blurs/aliases).
+  let src: CanvasImageSource = img
+  let sx = (sw - cw) / 2
+  let sy = (sh - ch) / 2
+  while (cw > w * 2 && ch > h * 2) {
+    const hw = Math.round(cw / 2)
+    const hh = Math.round(ch / 2)
+    const step = canvas(hw, hh)
+    step.g.drawImage(src, sx, sy, cw, ch, 0, 0, hw, hh)
+    src = step.c
+    sx = 0
+    sy = 0
+    cw = hw
+    ch = hh
+  }
   const { c, g } = canvas(w, h)
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, w, h)
-  g.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h)
+  g.drawImage(src, sx, sy, cw, ch, 0, 0, w, h)
   return c
 }
 
@@ -176,37 +191,89 @@ export async function passportPreview(file: Blob): Promise<string> {
   return cropped(img, 140, 180).toDataURL('image/jpeg', 0.85)
 }
 
-/** A4 sheet(s) at 300 dpi with `photos` copies of the 35x45 mm photo and thin cut lines. */
+/** Passport photo is embedded once at this resolution (35x45 mm at 600 dpi) for sharp glossy prints. */
+const HQ_DPI = 600
+const HQ_W = Math.round((35 / 25.4) * HQ_DPI) // 827 px
+const HQ_H = Math.round((45 / 25.4) * HQ_DPI) // 1063 px
+
+/**
+ * A4 sheet(s) with `photos` copies of the real-size 35x45 mm photo and thin cut lines.
+ * The photo is embedded ONCE as a 600 dpi, high-quality JPEG and placed many times by the PDF itself
+ * (no re-compressing a whole-page picture), and the cut lines are vector lines, so prints stay sharp
+ * on glossy photo paper and the file stays small. Print at 100% (no scaling).
+ */
 export async function passportSheetPdf(file: Blob, photos: number): Promise<Blob> {
   const img = await loadImage(file)
-  const photo = cropped(img, PHOTO_W, PHOTO_H)
+  const photo = cropped(img, HQ_W, HQ_H)
+  const jpeg = await toJpeg(photo, 0.97)
+  photo.width = photo.height = 1
+  const pt = (v: number) => (v / DPI) * 72 // 300-dpi px -> points
   const gridW = COLS * PHOTO_W + (COLS - 1) * GAP
   const gridH = ROWS * PHOTO_H + (ROWS - 1) * GAP
   const left = Math.round((SHEET_W - gridW) / 2)
   const top = Math.round((SHEET_H - gridH) / 2)
   const sheets = passportSheets(photos)
-  const pages: PdfPage[] = []
+  const pageOps: string[] = []
   let remaining = photos
+  const n = (v: number) => (Math.round(v * 100) / 100).toString()
   for (let s = 0; s < sheets; s++) {
-    const { c, g } = canvas(SHEET_W, SHEET_H)
-    g.fillStyle = '#ffffff'
-    g.fillRect(0, 0, SHEET_W, SHEET_H)
     const count = Math.min(PASSPORT_PER_SHEET, remaining)
     remaining -= count
-    g.strokeStyle = '#9ca3af'
-    g.lineWidth = 2
+    let ops = '0.612 0.639 0.686 RG 0.48 w\n' // #9ca3af, ~0.17 mm
     for (let i = 0; i < count; i++) {
       const x = left + (i % COLS) * (PHOTO_W + GAP)
-      const y = top + Math.floor(i / COLS) * (PHOTO_H + GAP)
-      g.drawImage(photo, x, y)
+      const yTop = top + Math.floor(i / COLS) * (PHOTO_H + GAP)
+      const px = pt(x)
+      const py = A4_H - pt(yTop + PHOTO_H) // PDF y grows upward
+      ops += `q ${n(pt(PHOTO_W))} 0 0 ${n(pt(PHOTO_H))} ${n(px)} ${n(py)} cm /Im0 Do Q\n`
       // cut line in the middle of the gap around each photo (shared lines overlap exactly)
-      g.strokeRect(x - GAP / 2, y - GAP / 2, PHOTO_W + GAP, PHOTO_H + GAP)
+      ops += `${n(pt(x - GAP / 2))} ${n(A4_H - pt(yTop + PHOTO_H + GAP / 2))} ${n(pt(PHOTO_W + GAP))} ${n(pt(PHOTO_H + GAP))} re S\n`
     }
-    const jpeg = await toJpeg(c, 0.9)
-    c.width = c.height = 1
-    pages.push({ jpeg, pxW: SHEET_W, pxH: SHEET_H, pageW: A4_W, pageH: A4_H, x: 0, y: 0, w: A4_W, h: A4_H })
+    pageOps.push(ops)
   }
-  return buildPdf(pages)
+  return buildSharedImagePdf(jpeg, HQ_W, HQ_H, pageOps)
+}
+
+/** PDF whose pages all draw one shared JPEG (as /Im0) with their own content operators. */
+function buildSharedImagePdf(jpeg: Uint8Array, pxW: number, pxH: number, pageOps: string[]): Blob {
+  const enc = new TextEncoder()
+  const chunks: Uint8Array[] = []
+  const offsets: number[] = []
+  let pos = 0
+  const push = (part: string | Uint8Array) => {
+    const b = typeof part === 'string' ? enc.encode(part) : part
+    chunks.push(b)
+    pos += b.length
+  }
+  // 1 catalog, 2 pages, 3 image, then per page: page, content
+  const total = 3 + pageOps.length * 2
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')
+  offsets[1] = pos
+  push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
+  offsets[2] = pos
+  const kids = pageOps.map((_, i) => `${4 + i * 2} 0 R`).join(' ')
+  push(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pageOps.length} >>\nendobj\n`)
+  offsets[3] = pos
+  push(`3 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`)
+  push(jpeg)
+  push('\nendstream\nendobj\n')
+  pageOps.forEach((ops, i) => {
+    const pageNo = 4 + i * 2
+    const contentNo = pageNo + 1
+    offsets[pageNo] = pos
+    push(`${pageNo} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_W} ${A4_H}] /Resources << /XObject << /Im0 3 0 R >> >> /Contents ${contentNo} 0 R >>\nendobj\n`)
+    const body = enc.encode(ops)
+    offsets[contentNo] = pos
+    push(`${contentNo} 0 obj\n<< /Length ${body.length} >>\nstream\n`)
+    push(body)
+    push('\nendstream\nendobj\n')
+  })
+  const xref = pos
+  let table = `xref\n0 ${total + 1}\n0000000000 65535 f \n`
+  for (let i = 1; i <= total; i++) table += String(offsets[i]).padStart(10, '0') + ' 00000 n \n'
+  push(table)
+  push(`trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  return new Blob(chunks as BlobPart[], { type: 'application/pdf' })
 }
 
 /* ---------------- ID card (Aadhaar / PAN ...) ---------------- */
