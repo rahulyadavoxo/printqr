@@ -34,10 +34,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,mjs}'],
+        globIgnores: ['guides/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Path routes (/s/shop, /dashboard) open the cached app shell; real files (sitemap.xml, robots.txt, ads.txt) don't
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/desktop-auth/, /^\/rest\//, /^\/storage\//, /\/[^/?]+\.[a-z0-9]+$/i]
+        navigateFallbackDenylist: [/^\/desktop-auth/, /^\/guides/, /^\/rest\//, /^\/storage\//, /\/[^/?]+\.[a-z0-9]+$/i]
       }
     })
   ]
