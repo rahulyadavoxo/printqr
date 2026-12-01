@@ -386,6 +386,24 @@ function LoginPage({ captcha, setCaptchaReset }: {
     }
   }
 
+  // Back from Google's page: the browser restores this page from its back/forward cache with the form still
+  // showing "Please wait…" and every button disabled. Unlock it (and get a fresh captcha) when that happens.
+  const googleAt = useRef(0)
+  useEffect(() => {
+    const unlock = () => {
+      if (!googleAt.current) return
+      googleAt.current = 0
+      setBusy(false)
+      setCaptchaReset((n) => n + 1)
+    }
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) unlock() }
+    // Some browsers keep the page alive instead: unlock when it is shown again a little after the redirect began.
+    const onVis = () => { if (document.visibilityState === 'visible' && googleAt.current && Date.now() - googleAt.current > 1500) unlock() }
+    window.addEventListener('pageshow', onShow)
+    document.addEventListener('visibilitychange', onVis)
+    return () => { window.removeEventListener('pageshow', onShow); document.removeEventListener('visibilitychange', onVis) }
+  }, [])
+
   async function google() {
     setBusy(true)
     setMsg(null)
@@ -395,8 +413,8 @@ function LoginPage({ captcha, setCaptchaReset }: {
     try {
       const r = await signInWithGoogle(PUBLIC_BASE, captcha)
       if (r === 'done') nav('/dashboard')
-      // 'redirect': the browser goes to Google now, keep the button busy
-      else return
+      // 'redirect': the browser goes to Google now, keep the button busy (unlocked again if they come back)
+      else { googleAt.current = Date.now(); return }
     } catch (e) {
       const m = String((e as Error)?.message || '')
       if (m !== 'cancel') {
