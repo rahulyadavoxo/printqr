@@ -3523,3 +3523,25 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .logo-back { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; transition: opacity .15s, transform .15s; }
 .logo-back:active { opacity: .7; transform: scale(.97); }
 .logo-back:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 4px; }
+
+/* Login "bento" on computers: fill the screen (wider page, tiles grow with the screen height, larger card/text on big screens) */
+@media (min-width:1001px) {
+  .lxd-bento .lxb-page { max-width:min(1680px, 94vw); padding:0 clamp(20px,3vw,56px); }
+  .lxd-bento .lxb-grid { grid-template-columns:clamp(420px, 32vw, 560px) 1fr; gap:clamp(28px,4vw,80px); padding-bottom:clamp(16px,3vh,40px); }
+  .lxd-bento .lxd-card { max-width:none; }
+  .lxd-bento .lxb-bento { max-width:none; gap:clamp(12px,1.2vw,22px); grid-auto-rows:clamp(96px, calc((100dvh - 230px) / 5), 200px); }
+  .lxd-bento .lxb-t { border-radius:clamp(22px,1.8vw,32px); padding:clamp(18px,1.6vw,30px); }
+  .lxd-bento .lxb-t h3 { font-size:clamp(13px,.95vw,16px); }
+  .lxd-bento .lxb-t1 h2 { font-size:clamp(34px,3.1vw,64px); }
+  .lxd-bento .lxb-t1 svg { width:clamp(96px,8vw,170px); height:clamp(96px,8vw,170px); }
+  .lxd-bento .lxb-t .n { font-size:clamp(40px,3.2vw,68px); }
+  .lxd-bento .lxb-t4 .n { font-size:clamp(34px,2.8vw,60px); }
+  .lxd-bento .lxb-t .bars { height:auto; flex:1; min-height:40px; }
+  .lxd-bento .lxb-t3 b { font-size:clamp(13px,1vw,17px); }
+  .lxd-bento .lxb-t3 .q span, .lxd-bento .lxb-t4 p { font-size:clamp(11px,.85vw,14px); }
+  .lxd-bento .lxb-t3 .ic { width:clamp(34px,2.6vw,46px); height:clamp(34px,2.6vw,46px); }
+}
+@media (min-width:1001px) and (min-height:861px) {
+  .lxd-bento .lxd-card { padding:clamp(34px,2.4vw,46px) clamp(34px,2.4vw,46px) 30px; }
+  .lxd-bento .lx-logo img { height:clamp(44px,3vw,56px); }
+}
