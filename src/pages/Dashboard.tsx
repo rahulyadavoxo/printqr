@@ -6,7 +6,7 @@ import { CSSProperties, FormEvent, lazy, ReactNode, Suspense, PointerEvent as RP
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
-import { Counter, isAuthError, recoverSession, DEFAULT_IDCARD_RATE, DEFAULT_PASSPORT_RATE, Order, OrderFile, OrderStatus, plansReady, PRO_COUNTER_LIMIT, QrDesign, QrLink, qrCodeUrl, Rates, Shop, shopIsPlus, shopIsPro, shopUrl, supabase } from '../lib/supabase'
+import { Counter, isAuthError, recoverSession, DEFAULT_IDCARD_RATE, DEFAULT_PASSPORT_RATE, Order, OrderFile, OrderStatus, plansReady, PosterQrStyle, PosterTheme, PRO_COUNTER_LIMIT, QrDesign, QrLink, qrCodeUrl, Rates, Shop, shopIsPlus, shopIsPro, shopUrl, supabase } from '../lib/supabase'
 import { fileHours, FILE_HOURS, HISTORY_DAYS, PlanTier, shopTier, tierFor } from '../lib/plans'
 import { BRAND_SWATCHES, inkOn, validHex } from '../lib/brand'
 import { DAY_ORDER, normHours, ShopHours } from '../lib/hours'
@@ -19,7 +19,8 @@ import { useAppSettings } from '../lib/appSettings'
 import { canDirectPrint, DesktopPrinter, desktopApi, savedPrinter, savePrinter } from '../lib/desktop'
 import noOrdersArt from '../assets/no-orders-waiting.svg'
 import { pushState, pushStatus, removePush, setupPush } from '../lib/push'
-import { LangToggle, LogoMark, TopBar, Wordmark } from '../components/TopBar'
+import { LangToggle, LogoMark, TopBar } from '../components/TopBar'
+import QrPoster, { posterCanvas, PosterOpts, POSTER_H, POSTER_W, printPosterImage, savePosterPng, THEME_ACC, THEME_DEEP } from '../components/QrPoster'
 import { ThemePref, useTheme } from '../lib/theme'
 import Icon from '../components/Icon'
 import { isImageName, StoredImageThumb } from '../components/ImagePreview'
@@ -2045,30 +2046,23 @@ function RatesTab({ shop, v2, passportLocked, onUpgrade, onSaved }: {
 
 /* ------------------------------------------------------------------ */
 
-type CardPalette = {
-  bg: string; blobs: boolean; ink: string; muted: string; strip: [string, string]
-  tagBg: string; tagInk: string; pillFrom: string; pillTo: string
-  stepBg: string; stepLine: string; stepInk: string; arrow: string; rateBg: string; rateInk: string
-}
+const POSTER_THEMES: { v: PosterTheme; k: Key }[] = [
+  { v: 'lime', k: 'qpLime' }, { v: 'paper', k: 'qpPaper' }, { v: 'sunrise', k: 'qpSunrise' }, { v: 'ocean', k: 'qpOcean' }
+]
+const POSTER_QS: { v: PosterQrStyle; k: Key }[] = [{ v: 'dots', k: 'qpDots' }, { v: 'round', k: 'qpRounded' }, { v: 'classic', k: 'qpClassic' }]
 
-/** QR card colours for a template + optional accent colour (Pro / Plus design, v17). */
-function cardPalette(tpl: QrDesign['template'], accent: string | null): CardPalette {
-  if (tpl === 'dark') {
-    const a = accent || '#a6e22e'
-    return { bg: '#0b1210', blobs: false, ink: '#f8fafc', muted: '#94a3b8', strip: [a, a], tagBg: '#1c2a1a', tagInk: a,
-      pillFrom: a, pillTo: a, stepBg: '#141f12', stepLine: a, stepInk: a, arrow: '#64748b', rateBg: a, rateInk: inkOn(a) }
+/** What gets saved in shops.qr_design (old card fields dropped, only hidden sections kept). */
+function cleanDesign(d: QrDesign): QrDesign {
+  const hide = Object.fromEntries(Object.entries(d.hide || {}).filter(([, v]) => v)) as QrDesign['hide']
+  return {
+    theme: d.theme || 'lime',
+    qs: d.qs || 'dots',
+    ...(d.logo ? { logo: d.logo } : {}),
+    ...(d.tagline?.trim() ? { tagline: d.tagline.trim().slice(0, 48) } : {}),
+    ...(d.headline?.trim() ? { headline: d.headline.trim().slice(0, 60) } : {}),
+    ...(d.footer?.trim() ? { footer: d.footer.trim().slice(0, 60) } : {}),
+    ...(hide && Object.keys(hide).length ? { hide } : {})
   }
-  if (tpl === 'minimal') {
-    const a = accent || '#0e1628'
-    return { bg: '#ffffff', blobs: false, ink: '#0f172a', muted: '#64748b', strip: [a, a], tagBg: '#f1f5f9', tagInk: '#334155',
-      pillFrom: a, pillTo: a, stepBg: '#ffffff', stepLine: '#cbd5e1', stepInk: '#0f172a', arrow: '#94a3b8', rateBg: '#f1f5f9', rateInk: '#0f172a' }
-  }
-  if (accent) {
-    return { bg: '#f8fafc', blobs: false, ink: '#0f172a', muted: '#64748b', strip: [accent, accent], tagBg: '#f1f5f9', tagInk: accent,
-      pillFrom: '#0b1210', pillTo: accent, stepBg: '#ffffff', stepLine: accent, stepInk: accent, arrow: '#94a3b8', rateBg: accent, rateInk: inkOn(accent) }
-  }
-  return { bg: '#f8fafc', blobs: true, ink: '#0f172a', muted: '#64748b', strip: ['#a6e22e', '#6fa012'], tagBg: '#ecf8d2', tagInk: '#2b4310',
-    pillFrom: '#0b1210', pillTo: '#2b4310', stepBg: '#f2fbe0', stepLine: '#c9ec8a', stepInk: '#3f6212', arrow: '#94a3b8', rateBg: '#fef3c7', rateInk: '#92400e' }
 }
 
 function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrade, onSaved }: {
@@ -2078,33 +2072,40 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
   onCounter: (id: string) => void
   pro: boolean
   free: boolean
-  /** Plus: no "Print by Receipto" on the card/poster, the shop photo in the middle of the QR. */
+  /** Plus: no "Print by Receipto" on the poster, the shop photo can sit in the middle of the QR. */
   plus: boolean
   onUpgrade: () => void
   onSaved: (s: Shop) => void
 }) {
   const { t, te } = useI18n()
-  // Custom QR card design (Pro / Plus). Free shops keep the standard card.
+  // Poster design (Pro / Plus). Free shops get the standard Lime poster.
   const canDesign = !free
   const saved = (shop.qr_design || {}) as QrDesign
   const [design, setDesign] = useState<QrDesign>(saved)
   const [designMsg, setDesignMsg] = useState<{ text: string; error: boolean } | null>(null)
+  const dirty = canDesign && JSON.stringify(cleanDesign(design)) !== JSON.stringify(cleanDesign(saved))
+  const photoOk = plus && !!shop.logo_url
   const use = canDesign ? design : {}
-  const tpl = use.template || 'classic'
-  const accent = validHex(use.color) ? use.color : null
-  const pal = cardPalette(tpl, accent)
-  const headline = use.headline?.trim() || t('posterHeadline')
-  const footer = use.footer?.trim() || ''
+  const hide = use.hide || {}
+  const o: PosterOpts = {
+    theme: use.theme || 'lime',
+    qs: use.qs || 'dots',
+    logo: use.logo || (photoOk ? 'shop' : 'receipto'),
+    tagline: use.tagline?.trim() || '',
+    headline: use.headline?.trim() || '',
+    footer: use.footer?.trim() || '',
+    rates: !hide.rates,
+    steps: !hide.steps,
+    link: !hide.link,
+    phone: !hide.phone
+  }
+  const setHide = (k: keyof NonNullable<QrDesign['hide']>, shown: boolean) => setDesign({ ...design, hide: { ...(design.hide || {}), [k]: !shown } })
   async function saveDesign() {
-    const clean: QrDesign = {
-      template: design.template || 'classic',
-      ...(validHex(design.color) ? { color: design.color } : {}),
-      ...(design.headline?.trim() ? { headline: design.headline.trim().slice(0, 60) } : {}),
-      ...(design.footer?.trim() ? { footer: design.footer.trim().slice(0, 60) } : {})
-    }
+    const clean = cleanDesign(design)
     const { data, error } = await supabase.from('shops').update({ qr_design: clean }).eq('id', shop.id).select().single()
     if (error) return setDesignMsg({ text: te(error), error: true })
     onSaved(data as Shop)
+    setDesign(clean)
     setDesignMsg({ text: t('saved'), error: false })
   }
   const counter = counters.find((c) => c.id === counterId) || null
@@ -2144,280 +2145,73 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
     setDyn(data as QrLink)
     setDynMsg({ text: t('dynSaved'), error: false })
   }
-  const [img, setImg] = useState('')
+
+  // Live A4 preview, scaled to the space it has (desktop: also to the window height).
+  const stageRef = useRef<HTMLDivElement>(null)
+  const posterRef = useRef<HTMLDivElement>(null)
+  const [k, setK] = useState(0.4)
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const fit = () => {
+      const desk = window.innerWidth >= 1024
+      const w = el.clientWidth - (desk ? 48 : 24)
+      const h = desk ? window.innerHeight - 150 : Infinity
+      setK(Math.max(0.2, Math.min(1, w / POSTER_W, h / POSTER_H)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    window.addEventListener('resize', fit)
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit) }
+  }, [])
+
+  const [busy, setBusy] = useState<'' | 'png' | 'pdf'>('')
+  const [outMsg, setOutMsg] = useState<{ text: string; error: boolean } | null>(null)
+  const fileBase = `${shop.slug}${counterName ? '-' + (counterName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'counter') : ''}-qr-poster`
+  async function render(kind: 'png' | 'pdf') {
+    const el = posterRef.current
+    if (!el || busy || !dynReady) return
+    setBusy(kind)
+    setOutMsg({ text: t('qpPreparing'), error: false })
+    try {
+      const c = await posterCanvas(el, kind === 'png' ? 2 : 3)
+      const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, kind === 'png' ? 'image/png' : 'image/jpeg', 0.95))
+      c.width = c.height = 1
+      if (!blob) throw new Error('no blob')
+      if (kind === 'png') {
+        await savePosterPng(blob, fileBase + '.png')
+        setOutMsg({ text: t('qpPngDone'), error: false })
+      } else {
+        setOutMsg(null)
+        await printPosterImage(blob, shop.name)
+      }
+    } catch (e) {
+      console.error('[PrintQR poster]', e)
+      setOutMsg({ text: t('qpPngFail'), error: true })
+    } finally {
+      setBusy('')
+    }
+  }
   const [copied, setCopied] = useState(false)
-  const [card, setCard] = useState('')
-  const [logoEl, setLogoEl] = useState<HTMLImageElement | null>(null)
-  const centerLogo = plus && shop.logo_url ? shop.logo_url : import.meta.env.BASE_URL + 'icon.svg'
-  useEffect(() => {
-    const im = new Image()
-    im.crossOrigin = 'anonymous'
-    im.onload = () => setLogoEl(im)
-    im.onerror = () => {
-      const fb = new Image()
-      fb.onload = () => setLogoEl(fb)
-      fb.src = import.meta.env.BASE_URL + 'icon.svg'
-    }
-    im.src = centerLogo
-  }, [centerLogo])
-  useEffect(() => {
-    QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: 'M' }).then(setImg)
-  }, [url])
-  // Downloadable PNG: a styled QR card (gradient, rounded QR, shop name, rates, steps).
-  useEffect(() => {
-    let qr: ReturnType<typeof QRCode.create>
-    try {
-      qr = QRCode.create(url, { errorCorrectionLevel: 'H' })
-    } catch {
-      return
-    }
-    const m = qr.modules as unknown as { size: number; data: ArrayLike<number> }
-    const n = m.size
-    const dark = (r: number, c: number) => !!m.data[r * n + c]
-    // Extra band for the counter name when this is a counter QR
-    const off = counterName ? 80 : 0
-    const W = 1080, H = 1500 + off
-    const c = document.createElement('canvas')
-    c.width = W
-    c.height = H
-    const g = c.getContext('2d')
-    if (!g) return
-    const font = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif"
-    const rr = (x: number, y: number, w: number, h: number, r: number) => {
-      g.beginPath()
-      g.moveTo(x + r, y)
-      g.arcTo(x + w, y, x + w, y + h, r)
-      g.arcTo(x + w, y + h, x, y + h, r)
-      g.arcTo(x, y + h, x, y, r)
-      g.arcTo(x, y, x + w, y, r)
-      g.closePath()
-    }
-    const fitText = (text: string, weight: number, max: number, min: number, width: number) => {
-      let size = max
-      g.font = `${weight} ${size}px ${font}`
-      while (g.measureText(text).width > width && size > min) {
-        size -= 2
-        g.font = `${weight} ${size}px ${font}`
-      }
-    }
-
-    // Background (template), pastel blobs on the classic card, thin brand strips
-    g.fillStyle = pal.bg
-    g.fillRect(0, 0, W, H)
-    const blob = (x: number, y: number, r: number, col: string) => {
-      const rg = g.createRadialGradient(x, y, 0, x, y, r)
-      rg.addColorStop(0, col)
-      rg.addColorStop(1, 'rgba(248,250,252,0)')
-      g.fillStyle = rg
-      g.fillRect(x - r, y - r, r * 2, r * 2)
-    }
-    if (pal.blobs) {
-      blob(960, 140, 420, 'rgba(217,242,160,0.9)')
-      blob(100, 1380, 460, 'rgba(230,246,198,0.85)')
-      blob(1000, 1200, 260, 'rgba(254,243,199,0.8)')
-    }
-    const strip = g.createLinearGradient(0, 0, W, 0)
-    strip.addColorStop(0, pal.strip[0])
-    strip.addColorStop(1, pal.strip[1])
-    g.fillStyle = strip
-    g.fillRect(0, 0, W, 14)
-    g.fillRect(0, H - 14, W, 14)
-
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    // Line icons drawn on the card (same paths as components/Icon), not emoji: emoji look different on every phone.
-    const IC: Record<string, string> = {
-      pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
-      receipt: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21zM9 8h6M9 12h6M9 16h3',
-      scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10',
-      upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',
-      printer: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
-    }
-    const drawIco = (name: string, x: number, cy: number, s: number, color: string) => {
-      g.save()
-      g.translate(x, cy - s / 2)
-      g.scale(s / 24, s / 24)
-      g.strokeStyle = color
-      g.lineWidth = 2.2
-      g.lineCap = 'round'
-      g.lineJoin = 'round'
-      g.stroke(new Path2D(IC[name]))
-      g.restore()
-    }
-    /** Icon + text centred on cx as one group (uses the current font and fillStyle). */
-    const iconText = (name: string, text: string, cx: number, y: number, maxW: number, s: number) => {
-      const gap = s * 0.35
-      const tw = Math.min(g.measureText(text).width, maxW - s - gap)
-      const x0 = cx - (s + gap + tw) / 2
-      drawIco(name, x0, y, s, String(g.fillStyle))
-      g.textAlign = 'left'
-      g.fillText(text, x0 + s + gap, y, tw)
-      g.textAlign = 'center'
-    }
-
-    // Tag pill
-    // Plus: no PrintQR branding on the card
-    const tag = plus ? t('cardTag') : 'Print by Receipto · ' + t('cardTag')
-    g.font = `700 30px ${font}`
-    const tw = g.measureText(tag).width + 60
-    rr((W - tw) / 2, 60, tw, 60, 30)
-    g.fillStyle = pal.tagBg
-    g.fill()
-    g.fillStyle = pal.tagInk
-    g.fillText(tag, W / 2, 91)
-
-    // Shop name + address
-    fitText(shop.name, 800, 84, 40, W - 120)
-    g.fillStyle = pal.ink
-    g.fillText(shop.name, W / 2, 200)
-    if (shop.address) {
-      g.font = `500 36px ${font}`
-      g.fillStyle = pal.muted
-      iconText('pin', shop.address, W / 2, 268, W - 140, 34)
-    }
-
-    // Counter name pill
-    if (counterName) {
-      const label = counterName
-      fitText(label, 800, 40, 26, W - 310)
-      const icS = 36
-      const cw = Math.min(g.measureText(label).width + icS + 13 + 80, W - 160)
-      const grad = g.createLinearGradient((W - cw) / 2, 0, (W + cw) / 2, 0)
-      grad.addColorStop(0, pal.pillFrom)
-      grad.addColorStop(1, pal.pillTo)
-      rr((W - cw) / 2, 300, cw, 68, 34)
-      g.fillStyle = grad
-      g.fill()
-      g.fillStyle = inkOn(pal.pillTo)
-      iconText('receipt', label, W / 2, 335, cw - 50, icS)
-    }
-
-    // White QR card with shadow
-    const cardS = 760, cx = (W - cardS) / 2, cy = 320 + off
-    g.save()
-    g.shadowColor = 'rgba(11,18,16,0.16)'
-    g.shadowBlur = 50
-    g.shadowOffsetY = 20
-    rr(cx, cy, cardS, cardS, 48)
-    g.fillStyle = '#ffffff'
-    g.fill()
-    g.restore()
-    rr(cx, cy, cardS, cardS, 48)
-    g.strokeStyle = '#e2e8f0'
-    g.lineWidth = 3
-    g.stroke()
-
-    // QR modules: rounded dots + custom eyes
-    const pad = 60
-    const cell = (cardS - pad * 2) / n
-    const ox = cx + pad, oy = cy + pad
-    const inEye = (r: number, col: number) =>
-      (r < 7 && col < 7) || (r < 7 && col >= n - 7) || (r >= n - 7 && col < 7)
-    const logo = Math.ceil(n * 0.22) | 1
-    const ls = Math.floor((n - logo) / 2)
-    const inLogo = (r: number, col: number) => r >= ls && r < ls + logo && col >= ls && col < ls + logo
-    g.fillStyle = '#0f172a'
-    for (let r = 0; r < n; r++) {
-      for (let col = 0; col < n; col++) {
-        if (!dark(r, col) || inEye(r, col) || inLogo(r, col)) continue
-        g.beginPath()
-        g.arc(ox + col * cell + cell / 2, oy + r * cell + cell / 2, cell * 0.46, 0, Math.PI * 2)
-        g.fill()
-      }
-    }
-    const eye = (r: number, col: number) => {
-      const x = ox + col * cell, y = oy + r * cell
-      rr(x, y, cell * 7, cell * 7, cell * 2)
-      g.fillStyle = '#0b1210'
-      g.fill()
-      rr(x + cell, y + cell, cell * 5, cell * 5, cell * 1.4)
-      g.fillStyle = '#ffffff'
-      g.fill()
-      rr(x + cell * 2, y + cell * 2, cell * 3, cell * 3, cell)
-      g.fillStyle = '#0f172a'
-      g.fill()
-    }
-    eye(0, 0)
-    eye(0, n - 7)
-    eye(n - 7, 0)
-    // Center badge
-    const bs = cell * logo, bx = ox + ls * cell, by = oy + ls * cell
-    if (logoEl) {
-      g.save()
-      rr(bx + cell * 0.4, by + cell * 0.4, bs - cell * 0.8, bs - cell * 0.8, cell * 1.6)
-      g.clip()
-      g.drawImage(logoEl, bx + cell * 0.4, by + cell * 0.4, bs - cell * 0.8, bs - cell * 0.8)
-      g.restore()
-    } else {
-      rr(bx + cell * 0.4, by + cell * 0.4, bs - cell * 0.8, bs - cell * 0.8, cell * 1.6)
-      g.fillStyle = '#0b1210'
-      g.fill()
-    }
-
-    // Headline
-    let y = cy + cardS + 90
-    g.fillStyle = pal.ink
-    fitText(headline, 800, 52, 30, W - 100)
-    g.fillText(headline, W / 2, y)
-
-    // Steps row
-    y += 100
-    const steps = [t('cardScan'), t('cardUpload'), t('cardCollect')]
-    const stepIco = ['scan', 'upload', 'printer']
-    g.font = `700 32px ${font}`
-    const widths = steps.map((s) => g.measureText(s).width + 32 + 11 + 56)
-    const gap = 40
-    let x = (W - (widths.reduce((a, b) => a + b, 0) + gap * (steps.length - 1))) / 2
-    steps.forEach((s, i) => {
-      rr(x, y - 36, widths[i], 72, 36)
-      g.fillStyle = pal.stepBg
-      g.fill()
-      g.strokeStyle = pal.stepLine
-      g.lineWidth = 2
-      g.stroke()
-      g.fillStyle = pal.stepInk
-      iconText(stepIco[i], s, x + widths[i] / 2, y + 1, widths[i], 32)
-      if (i < steps.length - 1) {
-        g.fillStyle = pal.arrow
-        g.fillText('›', x + widths[i] + gap / 2, y)
-      }
-      x += widths[i] + gap
-    })
-
-    // Rates
-    y += 100
-    const rates = `${t('bw')} ${rupees(shop.rates.bw_single)}  ·  ${t('color')} ${rupees(shop.rates.color_single)}  ${t('perPageShort')}`
-    g.font = `700 34px ${font}`
-    const rw = Math.min(g.measureText(rates).width + 70, W - 80)
-    rr((W - rw) / 2, y - 40, rw, 80, 40)
-    g.fillStyle = pal.rateBg
-    g.fill()
-    g.fillStyle = pal.rateInk
-    g.fillText(rates, W / 2, y + 1, W - 130)
-
-    // Own footer line (Pro / Plus), e.g. timings or a phone number
-    if (footer) {
-      g.font = `600 30px ${font}`
-      g.fillStyle = pal.muted
-      g.fillText(footer, W / 2, H - 60, W - 120)
-    }
-
-    try {
-      setCard(c.toDataURL('image/png'))
-    } catch {
-      setCard('') // a logo from another site without CORS taints the canvas
-    }
-  }, [url, counterName, shop.name, shop.address, shop.rates.bw_single, shop.rates.color_single, t, logoEl, plus, headline, footer, tpl, accent]) // eslint-disable-line react-hooks/exhaustive-deps
   function copy() {
     void navigator.clipboard?.writeText(url).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })
   }
+  const d = design
   return (
-    <section>
-      <div className="card no-print qr-actions">
-        <p className="small muted">{t('qrHint')}</p>
+    <section className="qp">
+      <div className="qp-stage" ref={stageRef}>
+        <div className="qp-fit" style={{ width: POSTER_W * k, height: POSTER_H * k }}>
+          <div className="qp-scale" style={{ transform: `scale(${k})` }}>
+            <QrPoster ref={posterRef} shop={shop} url={url} counterName={counterName} o={o} plus={plus} loading={!dynReady} />
+          </div>
+        </div>
+      </div>
+      <aside className="card qp-ctl">
+        <p className="small muted qp-lead">{t('qrHint')}</p>
         {counters.length > 0 && (
           <label className="field">
             <span>{t('cQrFor')}</span>
@@ -2458,82 +2252,90 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
             <button type="button" className="link small" onClick={onUpgrade}>{t('seePlans')}</button>
           </p>
         )}
-        <div className={`qr-design${canDesign ? '' : ' is-locked'}`}>
-          <div className="dyn-head">
-            <strong>{canDesign ? null : <Icon name="lock" size={14} className="ico-inl" />}{t('qdTitle')} <span className="pro-badge">{t('planPro')}</span></strong>
+
+        <div className={`qp-design${canDesign ? '' : ' is-locked'}`}>
+          <div className="qp-dhead">
+            <h3>{canDesign ? null : <Icon name="lock" size={14} className="ico-inl" />}{t('qpTitle')}</h3>
+            <span className="pro-badge">{t('planPro')}</span>
           </div>
-          <p className="small muted">{canDesign ? t('qdSub') : t('qdLocked')}</p>
+          <p className="small muted">{canDesign ? t('qpDesignSub') : t('qdLocked')}</p>
           <fieldset disabled={!canDesign} className="qd-fields">
-            <div className="field">
-              <span>{t('qdTemplate')}</span>
-              <div className="seg" role="group" aria-label={t('qdTemplate')}>
-                {(['classic', 'dark', 'minimal'] as const).map((x) => (
-                  <button key={x} type="button" className={(design.template || 'classic') === x ? 'on' : ''} aria-pressed={(design.template || 'classic') === x}
-                    onClick={() => setDesign({ ...design, template: x })}>{t(x === 'classic' ? 'qdClassic' : x === 'dark' ? 'qdDark' : 'qdMinimal')}</button>
+            <div className="qp-sec">
+              <h4>{t('qpTheme')}</h4>
+              <div className="qp-sw" role="group" aria-label={t('qpTheme')}>
+                {POSTER_THEMES.map((x) => (
+                  <button key={x.v} type="button" className={o.theme === x.v ? 'on' : ''} aria-pressed={o.theme === x.v}
+                    onClick={() => setDesign({ ...d, theme: x.v })}>
+                    <i style={{ background: `linear-gradient(135deg, ${THEME_ACC[x.v]} 50%, ${THEME_DEEP[x.v]} 50%)` }} />{t(x.k)}
+                  </button>
                 ))}
               </div>
             </div>
-            <div className="field">
-              <span>{t('qdColor')}</span>
-              <div className="swatches" role="group" aria-label={t('qdColor')}>
-                <button type="button" className={`swatch-btn sw-default${!design.color ? ' on' : ''}`} aria-pressed={!design.color} title={t('qdDefault')}
-                  onClick={() => setDesign({ ...design, color: undefined })}>A</button>
-                {BRAND_SWATCHES.map((c) => (
-                  <button key={c} type="button" className={`swatch-btn${design.color === c ? ' on' : ''}`} style={{ background: c }} aria-pressed={design.color === c}
-                    aria-label={c} onClick={() => setDesign({ ...design, color: c })} />
+            <div className="qp-sec">
+              <h4>{t('qpQrStyle')}</h4>
+              <div className="seg" role="group" aria-label={t('qpQrStyle')}>
+                {POSTER_QS.map((x) => (
+                  <button key={x.v} type="button" className={o.qs === x.v ? 'on' : ''} aria-pressed={o.qs === x.v}
+                    onClick={() => setDesign({ ...d, qs: x.v })}>{t(x.k)}</button>
                 ))}
               </div>
             </div>
-            <div className="grid2">
+            <div className="qp-sec">
+              <h4>{t('qpLogo')}</h4>
+              <div className="seg" role="group" aria-label={t('qpLogo')}>
+                {!plus && <button type="button" className={o.logo === 'receipto' ? 'on' : ''} aria-pressed={o.logo === 'receipto'}
+                  onClick={() => setDesign({ ...d, logo: 'receipto' })}>Receipto</button>}
+                <button type="button" className={o.logo === 'initials' ? 'on' : ''} aria-pressed={o.logo === 'initials'}
+                  onClick={() => setDesign({ ...d, logo: 'initials' })}>{t('qpInitials')}</button>
+                <button type="button" className={o.logo === 'shop' ? 'on' : ''} aria-pressed={o.logo === 'shop'} disabled={!photoOk}
+                  title={photoOk ? undefined : t('qpPhotoPlus')} onClick={() => setDesign({ ...d, logo: 'shop' })}>
+                  {photoOk ? null : <Icon name="lock" size={13} />}{t('qpShopPhoto')}
+                </button>
+              </div>
+            </div>
+            <div className="qp-sec">
+              <h4>{t('qpShow')}</h4>
+              <label className="qp-tg">{t('qpRates')}<input type="checkbox" checked={o.rates} onChange={(e) => setHide('rates', e.target.checked)} /><i /></label>
+              <label className="qp-tg">{t('qpSteps')}<input type="checkbox" checked={o.steps} onChange={(e) => setHide('steps', e.target.checked)} /><i /></label>
+              <label className="qp-tg">{t('qpLink')}<input type="checkbox" checked={o.link} onChange={(e) => setHide('link', e.target.checked)} /><i /></label>
+              {shop.phone && <label className="qp-tg">{t('qpPhone')}<input type="checkbox" checked={o.phone} onChange={(e) => setHide('phone', e.target.checked)} /><i /></label>}
+            </div>
+            <div className="qp-sec">
+              <h4>{t('qpText')}</h4>
+              <label className="field"><span>{t('qpTagline')}</span>
+                <input value={d.tagline || ''} maxLength={48} placeholder={t('qpTaglinePh')} onChange={(e) => setDesign({ ...d, tagline: e.target.value })} /></label>
               <label className="field"><span>{t('qdHeadline')}</span>
-                <input value={design.headline || ''} maxLength={60} placeholder={t('posterHeadline')} onChange={(e) => setDesign({ ...design, headline: e.target.value })} /></label>
+                <input value={d.headline || ''} maxLength={60} placeholder={t('posterHeadline')} onChange={(e) => setDesign({ ...d, headline: e.target.value })} /></label>
               <label className="field"><span>{t('qdFooter')}</span>
-                <input value={design.footer || ''} maxLength={60} placeholder={t('qdFooterPh')} onChange={(e) => setDesign({ ...design, footer: e.target.value })} /></label>
+                <input value={d.footer || ''} maxLength={60} placeholder={t('qdFooterPh')} onChange={(e) => setDesign({ ...d, footer: e.target.value })} /></label>
             </div>
           </fieldset>
           {canDesign ? (
-            <button type="button" className="btn primary small" onClick={() => void saveDesign()}>{t('save')}</button>
+            <div className="qp-save">
+              <button type="button" className="btn primary" disabled={!dirty} onClick={() => void saveDesign()}>{t('save')}</button>
+              {dirty && <span className="small muted">{t('qpUnsaved')}</span>}
+            </div>
           ) : (
             <div className="upgrade-prompt">
               <span><Icon name="lock" size={14} className="ico-inl" />{t('qdLocked')} <span className="pro-badge">{t('planPro')}</span></span>
               <button type="button" className="btn primary small" onClick={onUpgrade}>{t('seePlans')}</button>
             </div>
           )}
-          {designMsg && <p className={`notice${designMsg.error ? ' error' : ' success'}`}>{designMsg.text}</p>}
-          {canDesign && card && <img className="qr-card-preview" src={card} alt={t('downloadQr')} />}
+          {designMsg && !dirty && <p className={`notice${designMsg.error ? ' error' : ' success'}`}>{designMsg.text}</p>}
         </div>
-        <div className="btn-row">
-          <button type="button" className="btn primary" onClick={() => window.print()}><Icon name="printer" size={18} /> {t('printPoster')}</button>
-          {card && (
-            <a className="btn" href={card}
-              download={`${shop.slug}${counterName ? '-' + (counterName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'counter') : ''}-qr.png`}>
-              <Icon name="download" size={18} /> {t('downloadQr')}
-            </a>
-          )}
+
+        <div className="qp-acts">
+          <button type="button" className="btn primary lg" disabled={!!busy || !dynReady} onClick={() => void render('png')}>
+            <Icon name="download" size={18} /> {t('qpPng')}
+          </button>
+          <button type="button" className="btn lg" disabled={!!busy || !dynReady} onClick={() => void render('pdf')}>
+            <Icon name="printer" size={18} /> {t('qpPdf')}
+          </button>
           <button type="button" className="btn" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={18} /> {copied ? t('linkCopied') : t('copyLink')}</button>
         </div>
-      </div>
-      <div className={`poster poster-${tpl}`} style={accent ? ({ '--poster-accent': accent, '--poster-accent-ink': inkOn(accent) } as CSSProperties) : undefined}>
-        <div className="poster-brand">{plus ? <ShopAvatar shop={shop} size={44} /> : tpl === 'dark'
-          ? <img src={import.meta.env.BASE_URL + 'logo-dark.svg'} height={34} width={85} alt="Print by Receipto" style={{ display: 'block' }} />
-          : <Wordmark height={34} light />}</div>
-        <div className="poster-top">{shop.name}</div>
-        {counterName && <div className="poster-counter"><Icon name="receipt" size={16} className="ico-inl" />{counterName}</div>}
-        <h2>{headline}</h2>
-        <div className="poster-qr">{img && dynReady ? <img src={img} alt="Shop QR code" /> : <div className="skel skel-qr" aria-busy="true" />}</div>
-        <div className="poster-rates">
-          <div><span className="sr-only">{`${t('bw')} ${rupees(shop.rates.bw_single)} ${t('perPageShort')}`}</span><span aria-hidden="true">{t('bw')}</span><strong aria-hidden="true">{rupees(shop.rates.bw_single)}</strong><em aria-hidden="true">{t('perPageShort')}</em></div>
-          <div><span className="sr-only">{`${t('color')} ${rupees(shop.rates.color_single)} ${t('perPageShort')}`}</span><span aria-hidden="true">{t('color')}</span><strong aria-hidden="true">{rupees(shop.rates.color_single)}</strong><em aria-hidden="true">{t('perPageShort')}</em></div>
-        </div>
-        <ol className="poster-steps">
-          <li><b>1</b><span>{t('posterStep1')}</span></li>
-          <li><b>2</b><span>{t('posterStep2')}</span></li>
-          <li><b>3</b><span>{t('posterStep3')}</span></li>
-        </ol>
-        {shop.phone && <div className="poster-phone"><Icon name="phone" size={16} className="ico-inl" />{shop.phone}</div>}
-        {footer && <div className="poster-footer">{footer}</div>}
-        <div className="poster-url">{url}</div>
-      </div>
+        {outMsg && <p className={`notice${outMsg.error ? ' error' : ''}`} role="status">{outMsg.text}</p>}
+        <p className="small muted qp-note">{t('qpDetailsNote')}</p>
+      </aside>
     </section>
   )
 }

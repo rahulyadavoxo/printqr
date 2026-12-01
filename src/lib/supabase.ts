@@ -117,7 +117,22 @@ export type Shop = {
 }
 
 /** Custom QR card (Pro/Plus, shops.qr_design). */
-export type QrDesign = { template?: 'classic' | 'dark' | 'minimal'; color?: string; headline?: string; footer?: string }
+export type PosterTheme = 'lime' | 'paper' | 'sunrise' | 'ocean'
+export type PosterQrStyle = 'dots' | 'round' | 'classic'
+export type PosterLogo = 'receipto' | 'initials' | 'shop'
+export type QrDesign = {
+  /** Old card templates (before the A4 poster); kept so saved rows still type-check. */
+  template?: 'classic' | 'dark' | 'minimal'
+  color?: string
+  headline?: string
+  footer?: string
+  theme?: PosterTheme
+  qs?: PosterQrStyle
+  logo?: PosterLogo
+  tagline?: string
+  /** Poster sections; a missing key means shown. */
+  hide?: { rates?: boolean; steps?: boolean; link?: boolean; phone?: boolean }
+}
 
 /** Plans exist in the database (v3 update ran). Before that the app behaves as before: no ads, no locks. */
 export function plansReady(s: Shop): boolean {
