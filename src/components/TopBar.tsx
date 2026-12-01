@@ -44,19 +44,23 @@ export function ShopBrand({ name, logo }: { name: string; logo?: string | null }
 }
 
 /** Back (v-back): goes to the previous screen in the app, or home when the page was opened directly. */
-export function BackButton({ onBack, className = '' }: { onBack?: () => void; className?: string }) {
-  const { t } = useI18n()
+export function useGoBack(onBack?: () => void) {
   const nav = useNavigate()
-  const go = () => {
+  return () => {
     if (onBack) return onBack()
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx > 0) nav(-1)
     else nav('/', { replace: true })
   }
+}
+
+/** The logo doubles as the back button (no separate Back pill): tap it to go back. */
+export function BackLogo({ onBack, children }: { onBack?: () => void; children?: ReactNode }) {
+  const { t } = useI18n()
+  const go = useGoBack(onBack)
   return (
-    <button type="button" className={`back-btn no-print ${className}`.trim()} onClick={go}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-      <span>{t('goBack')}</span>
+    <button type="button" className="logo logo-back" onClick={go} aria-label={t('goBack')} title={t('goBack')}>
+      {children ?? <Wordmark />}
     </button>
   )
 }
@@ -66,14 +70,13 @@ export function TopBar({ to = '/', children, wide = false, lang = true, brand, b
     <>
       <header className="topbar no-print">
         <div className={`topbar-in${wide ? ' wide' : ''}`}>
-          {brand ?? <Logo to={to} />}
+          {brand ?? (back ? <BackLogo onBack={typeof back === 'function' ? back : undefined} /> : <Logo to={to} />)}
           <div className="topbar-right">
             {children}
             {lang && <LangToggle />}
           </div>
         </div>
       </header>
-      {back && <div className="topbar-back no-print"><BackButton onBack={typeof back === 'function' ? back : undefined} /></div>}
     </>
   )
 }
