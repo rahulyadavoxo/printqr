@@ -107,6 +107,8 @@ export type Shop = {
   brand_color?: string | null
   qr_design?: QrDesign | null
   hours?: unknown
+  /** v49: Google review link (customer page shows it only on Pro / Plus). */
+  google_review_url?: string | null
   /** v23: paper stock in sheets (null = not tracked), alert below paper_low_at sheets. */
   paper_sheets?: number | null
   paper_low_at?: number

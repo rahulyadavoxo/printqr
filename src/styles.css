@@ -3566,3 +3566,9 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 }
 @media (min-width:1001px) and (max-height:860px) { .lxd-bento { --lxb-g:clamp(16px,1.8vw,28px); } }
 @media (min-width:1001px) and (max-height:720px) { .lxd-bento { --lxb-g:14px; } }
+
+/* v49: "Rate this shop on Google" (customer upload page, Pro / Plus shops) */
+.g-review { margin: 18px 0 4px; }
+.g-review-btn { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 700; padding: 12px 20px; border-radius: 99px; text-decoration: none; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.g-review-btn:hover { background: #f8f9fa; }
+.g-mark { width: 20px; height: 20px; flex: none; }

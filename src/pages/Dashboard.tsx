@@ -2761,6 +2761,7 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
     address: shop.address || '',
     phone: shop.phone || '',
     upi_id: shop.upi_id || '',
+    google_review_url: shop.google_review_url || '',
     // QA #22: show the time files really stay (the plan caps it; the server uses the same cap)
     auto_delete_hours: fileHours(shop)
   })
@@ -2781,6 +2782,8 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
   const durText = (h: number) => (h % 24 === 0 && h >= 48 ? tn('durD_one', 'durD_other', h / 24) : tn('durH_one', 'durH_other', h))
   async function save(e: FormEvent) {
     e.preventDefault()
+    const g = f.google_review_url.trim()
+    if (tier !== 'free' && g && !/^https:\/\/\S+$/.test(g)) return setMsg({ text: t('gLinkBad'), error: true })
     const { data, error } = await supabase
       .from('shops')
       .update({
@@ -2788,7 +2791,9 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
         address: f.address.trim() || null,
         phone: f.phone.trim() || null,
         upi_id: f.upi_id.trim() || null,
-        auto_delete_hours: Number(f.auto_delete_hours)
+        auto_delete_hours: Number(f.auto_delete_hours),
+        // only sent when changed, so saving works before the v49 database update has run
+        ...(tier !== 'free' && g !== (shop.google_review_url || '') ? { google_review_url: g || null } : {})
       })
       .eq('id', shop.id)
       .select()
@@ -2809,6 +2814,15 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
         <label className="field"><span>{t('phone')}</span><input value={f.phone} inputMode="tel" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
         <label className="field"><span>{t('upiId')}</span><input value={f.upi_id} onChange={(e) => setF({ ...f, upi_id: e.target.value })} placeholder="shopname@okaxis" /></label>
       </div>
+      <label className="field">
+        <span>{tier === 'free' && <Icon name="lock" size={13} className="ico-inl" />}{t('gLinkLabel')} <span className="pro-badge">{t('planPro')}</span></span>
+        <input type="url" inputMode="url" maxLength={500} value={f.google_review_url} disabled={tier === 'free'}
+          placeholder="https://g.page/r/..." onChange={(e) => setF({ ...f, google_review_url: e.target.value })} />
+        <small className="hint">
+          {tier === 'free' ? t('gLinkFree') : t('gLinkHint')}
+          {tier === 'free' && <>{' '}<button type="button" className="link small" onClick={onUpgrade}>{t('seePlans')}</button></>}
+        </small>
+      </label>
       <label className="field">
         <span>{t('autoDeleteLabel')}</span>
         <select value={f.auto_delete_hours} onChange={(e) => setF({ ...f, auto_delete_hours: Number(e.target.value) })}>
