@@ -3470,12 +3470,12 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .qposter h1, .qposter h2, .qposter p { margin: 0; }
 .qp-head { display: flex; align-items: center; justify-content: space-between; text-align: left; }
 .qp-lgl { display: flex; align-items: center; gap: 14px; }
-.qp-lg { width: 60px; height: 60px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; flex: none; }
+.qp-lg { width: 72px; height: 72px; border-radius: 18px; overflow: hidden; display: grid; place-items: center; flex: none; }
 .qp-lg svg, .qp-lg img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .qp-lg.mono { background: var(--acc); color: var(--deep); font-size: 26px; font-weight: 800; }
 .qposter[data-t="paper"] .qp-lg.mono, .qposter[data-t="paper"] .qp-mid .qp-ini { color: #fff; }
-.qp-ps { font-size: 20px; font-weight: 700; line-height: 24px; }
-.qp-ps small { display: block; font-size: 13px; font-weight: 600; color: var(--deep); opacity: .8; }
+.qp-ps { font-size: 30px; font-weight: 800; line-height: 34px; letter-spacing: -.5px; }
+.qp-ps small { display: block; font-size: 17px; line-height: 22px; letter-spacing: 0; font-weight: 600; color: var(--deep); opacity: .8; }
 .qp-by { font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 99px; background: var(--soft); color: var(--deep); }
 .qp-nm { font-size: 66px; line-height: 1.08; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; }
 .qp-loc { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; font-size: 23px; font-weight: 600; color: #5b6475; }
@@ -3514,7 +3514,7 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .qp-rt span { font-size: 17px; font-weight: 600; opacity: .75; }
 .qp-rt.bw { background: #fff; border: 2px solid rgba(20,23,15,.1); }
 .qp-rt.cl { background: var(--hi); color: var(--hid); }
-.qp-pf { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #7a8091; }
+.qp-pf { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 19px; font-weight: 700; color: #5d6372; }
 .qp-own { display: inline-flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 700; color: #14170f; }
 .qp-own svg { width: 20px; height: 20px; }
 @media (prefers-reduced-motion: reduce) { .qp-scan { animation: none; opacity: 0; } }
