@@ -658,7 +658,7 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
   .hide-xs { display: none; }
   .topbar-right { gap: 6px; }
   .toggle { padding: 6px 10px 6px 9px; font-size: 13px; gap: 6px; }
-  .logo > span:not(.wordmark):not(.own-brand-mark) { display: none; }
+  .logo > span:not(.wordmark):not(.own-brand-mark):not(.lx-logo) { display: none; }
   .hero h1 { font-size: 38px; }
   .hero-visual { transform: scale(.88); transform-origin: top center; height: 296px; }
   .poster h2 { font-size: 27px; }
