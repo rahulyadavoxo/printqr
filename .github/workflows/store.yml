@@ -1,0 +1,90 @@
+name: Publish to Microsoft Store
+
+# Sends the Windows Store package (PrintQR-Store-<ver>.appx from a "Build apps" release) to Partner Center
+# and commits the submission; Microsoft then certifies it (hours to ~3 days) and Store users update by themselves.
+# - Automatic: after "Build apps" succeeds for a tag, ONLY when desktop/ changed since the previous app-v tag
+#   (website changes reach the Store app without a new package, so most tags skip this).
+# - Manual: Actions -> Publish to Microsoft Store -> Run workflow (tag, or empty for the newest release).
+# Needs repo secrets: PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET,
+# PARTNER_CENTER_SELLER_ID, MSSTORE_APP_ID (the 9N... Store ID). Skips quietly until they are added.
+
+on:
+  workflow_run:
+    workflows: ['Build apps']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. app-v1.5.198). Empty = newest release.'
+        required: false
+        default: ''
+
+concurrency:
+  group: msstore-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+      CLIENT: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+      SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+      SELLER: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+      APP_ID: ${{ secrets.MSSTORE_APP_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide
+        id: pick
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TENANT" ] || [ -z "$CLIENT" ] || [ -z "$SECRET" ] || [ -z "$SELLER" ] || [ -z "$APP_ID" ]; then
+            echo "::notice::Partner Center secrets not added yet; skipping Store publish."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+            [ -n "$tag" ] || tag=$(gh release list --limit 1 --json tagName -q '.[0].tagName')
+          else
+            tag="$RUN_TAG"
+            case "$tag" in app-v*) ;; *) echo "go=false" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
+            prev=$(git tag -l 'app-v*' --sort=-v:refname | grep -A1 -x "$tag" | sed -n 2p || true)
+            if [ -n "$prev" ] && git diff --quiet "$prev" "$tag" -- desktop/; then
+              echo "::notice::desktop/ unchanged since $prev; Store app already gets this update from the website."
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download Store package
+        if: steps.pick.outputs.go == 'true'
+        shell: bash
+        run: |
+          mkdir -p pkg
+          gh release download "${{ steps.pick.outputs.tag }}" --pattern 'PrintQR-Store-*.appx' --dir pkg
+          ls -la pkg
+
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        if: steps.pick.outputs.go == 'true'
+
+      - name: Submit to Partner Center
+        if: steps.pick.outputs.go == 'true'
+        shell: pwsh
+        run: |
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          $f = (Get-ChildItem pkg/*.appx | Select-Object -First 1).FullName
+          msstore publish desktop -i $f -id $env:APP_ID
