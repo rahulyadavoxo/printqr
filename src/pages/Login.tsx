@@ -2,7 +2,7 @@ import { PUBLIC_BASE, offerSavePassword, pickSavedPassword, startOtpAutoRead } f
 import PasswordInput from '../components/PasswordInput'
 import OtpInput, { EMAIL_OTP_LENGTH, EMAIL_OTP_MAX, SMS_OTP_LENGTH } from '../components/OtpInput'
 import { googleAvailable, signInWithGoogle } from '../lib/google'
-import { CSSProperties, Dispatch, FormEvent, SetStateAction, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CSSProperties, Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { clearAuthUrlError, peekAuthUrlError, sendResetEmail } from '../lib/recovery'
@@ -40,10 +40,33 @@ export default function Login() {
   // wants the box ticked again). A token works once, so bump captchaReset after every auth call that used it.
   const [captcha, setCaptcha] = useState<string | null>(null)
   const [captchaReset, setCaptchaReset] = useState(0)
+  // needCaptcha(): the current token, or wait for the next one (a reset after a used token takes a second or two,
+  // an expired one renews itself). Never send a login without a token: that is what showed "Security check didn't
+  // pass" on a fast second tap or after the page sat open. If none arrives in 12 s the check comes up on screen.
+  const tokenRef = useRef<string | null>(null)
+  const waiters = useRef<((tok: string | null) => void)[]>([])
+  const [showGate, setShowGate] = useState(0)
+  const onToken = useCallback((tok: string | null) => {
+    tokenRef.current = tok
+    setCaptcha(tok)
+    if (tok) { const w = waiters.current; waiters.current = []; w.forEach((f) => f(tok)) }
+  }, [])
+  const needCaptcha = useCallback((): Promise<string | null> => {
+    if (tokenRef.current) return Promise.resolve(tokenRef.current)
+    return new Promise((resolve) => {
+      const done = (tok: string | null) => { window.clearTimeout(timer); resolve(tok) }
+      const timer = window.setTimeout(() => {
+        waiters.current = waiters.current.filter((f) => f !== done)
+        setShowGate((n) => n + 1)
+        resolve(null)
+      }, 12000)
+      waiters.current.push(done)
+    })
+  }, [])
   if (!known && !params.get('design')) return <QrLoadPage />
   return (
-    <TurnstileGate action="login" onToken={setCaptcha} resetKey={captchaReset} lang={lang}>
-      <LoginPage captcha={captcha} setCaptchaReset={setCaptchaReset} />
+    <TurnstileGate action="login" onToken={onToken} resetKey={captchaReset} showKey={showGate} lang={lang}>
+      <LoginPage captcha={captcha} needCaptcha={needCaptcha} setCaptchaReset={setCaptchaReset} />
     </TurnstileGate>
   )
 }
@@ -76,8 +99,9 @@ function useFitScreen() {
   })
 }
 
-function LoginPage({ captcha, setCaptchaReset }: {
+function LoginPage({ captcha, needCaptcha, setCaptchaReset }: {
   captcha: string | null
+  needCaptcha: () => Promise<string | null>
   setCaptchaReset: Dispatch<SetStateAction<number>>
 }) {
   const [params, setParams] = useSearchParams()
@@ -198,7 +222,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
     setBusy(true)
     setMsg(null)
     try {
-      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: PUBLIC_BASE, captchaToken: captcha || undefined } })
+      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: PUBLIC_BASE, captchaToken: (await needCaptcha()) || undefined } })
       if (error) throw error
       setMsg({ text: t('codeResent'), error: false })
       setCode('')
@@ -264,7 +288,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
       void verifyPhoneRef.current(undefined, c)
     })
     const phone = `+91${number}`
-    const captchaToken = captcha || undefined
+    const captchaToken = (await needCaptcha()) || undefined
     try {
       if (k === 'signup' && !resend) {
         const { data, error } = await supabase.auth.signUp({ phone, password, options: { captchaToken, data: fullName.trim() ? { full_name: fullName.trim() } : undefined } })
@@ -348,7 +372,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
     setMsg(null)
     try {
       if (mode === 'forgot') {
-        const { error } = await timed(sendResetEmail(email, captcha))
+        const { error } = await timed(sendResetEmail(email, await needCaptcha()))
         if (error) throw error
         setMsg({ text: t('fpSent'), error: false })
         return
@@ -357,7 +381,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
         const { data, error } = await timed(supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: PUBLIC_BASE, captchaToken: captcha || undefined, data: { mail_lang: lang, ...(fullName.trim() ? { full_name: fullName.trim() } : {}) } }
+          options: { emailRedirectTo: PUBLIC_BASE, captchaToken: (await needCaptcha()) || undefined, data: { mail_lang: lang, ...(fullName.trim() ? { full_name: fullName.trim() } : {}) } }
         }))
         if (error) throw error
         if (!data.session) {
@@ -372,7 +396,7 @@ function LoginPage({ captcha, setCaptchaReset }: {
         nav('/setup')
       } else {
         const creds = idIsPhone ? { phone: `+91${number}`, password } : { email, password }
-        const { error } = await timed(supabase.auth.signInWithPassword({ ...creds, options: { captchaToken: captcha || undefined } }))
+        const { error } = await timed(supabase.auth.signInWithPassword({ ...creds, options: { captchaToken: (await needCaptcha()) || undefined } }))
         if (error) throw error
         offerSavePassword(idIsPhone ? `+91${number}` : email.trim(), password)
         nav('/dashboard')

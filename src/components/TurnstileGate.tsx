@@ -13,10 +13,12 @@ import { useI18n } from '../lib/i18n'
 let lastPass = 0
 const RECENT_MS = 30 * 60 * 1000
 
-export function TurnstileGate({ action, onToken, resetKey = 0, lang, children }: {
+export function TurnstileGate({ action, onToken, resetKey = 0, showKey = 0, lang, children }: {
   action: 'upload' | 'login' | 'signup' | 'reset'
   onToken: (token: string | null) => void
   resetKey?: number
+  /** Bump to bring the check back on screen (a login waited and no token came). */
+  showKey?: number
   lang?: string
   children: ReactNode
 }) {
@@ -59,6 +61,15 @@ export function TurnstileGate({ action, onToken, resetKey = 0, lang, children }:
   }, [open, again])
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  // The page asked for a token and none came: show the check again, and restart it if it had failed quietly.
+  useEffect(() => {
+    if (!showKey) return
+    gotToken.current = false
+    setPassed(false)
+    setFailed(false)
+    setAttempt((n) => n + 1)
+  }, [showKey])
 
   function handleToken(tok: string | null) {
     onToken(tok)
