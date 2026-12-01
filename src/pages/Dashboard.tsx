@@ -2094,10 +2094,11 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
     tagline: use.tagline?.trim() || '',
     headline: use.headline?.trim() || '',
     footer: use.footer?.trim() || '',
-    rates: !hide.rates,
-    steps: !hide.steps,
-    link: !hide.link,
-    phone: !hide.phone
+    // Free shops get the simple poster: name, address, QR, headline and the Powered by line only.
+    rates: canDesign && !hide.rates,
+    steps: canDesign && !hide.steps,
+    link: canDesign && !hide.link,
+    phone: canDesign && !hide.phone
   }
   const setHide = (k: keyof NonNullable<QrDesign['hide']>, shown: boolean) => setDesign({ ...design, hide: { ...(design.hide || {}), [k]: !shown } })
   async function saveDesign() {
