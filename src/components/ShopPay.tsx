@@ -7,7 +7,7 @@ import { upiLink, validUpiId } from '../lib/upi'
 
 function PhonePeMark() {
   return (
-    <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">
+    <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
       <circle cx="20" cy="20" r="20" fill="#5F259F" />
       <text x="20" y="27" textAnchor="middle" fontFamily="'Noto Sans Devanagari', 'Nirmala UI', sans-serif" fontWeight="700" fontSize="19" fill="#fff">पे</text>
     </svg>
@@ -16,7 +16,7 @@ function PhonePeMark() {
 
 function PaytmMark() {
   return (
-    <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">
+    <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
       <rect width="40" height="40" rx="10" fill="#fff" stroke="#e3e8ef" />
       <text x="20" y="24.5" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontWeight="800" fontSize="11.5" letterSpacing="-.3">
         <tspan fill="#002E6E">pay</tspan><tspan fill="#00BAF2">tm</tspan>
@@ -27,7 +27,7 @@ function PaytmMark() {
 
 function GPayMark() {
   return (
-    <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">
+    <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
       <rect width="40" height="40" rx="10" fill="#fff" stroke="#e3e8ef" />
       <g transform="translate(8 8) scale(.5)">
         <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -41,15 +41,24 @@ function GPayMark() {
 
 const MARKS = [PhonePeMark, PaytmMark, GPayMark]
 
-/** PhonePe, Paytm and Google Pay marks, one at a time, flipping every 2 seconds. */
+/** PhonePe, Paytm and Google Pay marks on a two-sided coin that turns over every 2 seconds
+    (a real 3D flip, no fade). The face turned away is swapped to the next mark while hidden. */
 function FlipMarks() {
-  const [i, setI] = useState(0)
+  const [k, setK] = useState(0)
   useEffect(() => {
-    const id = window.setInterval(() => setI((n) => (n + 1) % MARKS.length), 2000)
+    const id = window.setInterval(() => setK((n) => n + 1), 2000)
     return () => window.clearInterval(id)
   }, [])
-  const Mark = MARKS[i]
-  return <span className="pay-flip" key={i}><Mark /></span>
+  const Front = MARKS[(k % 2 === 0 ? k : k + 1) % MARKS.length]
+  const Back = MARKS[(k % 2 === 1 ? k : k + 1) % MARKS.length]
+  return (
+    <span className="pay-flip" aria-hidden="true">
+      <span className="pay-coin" style={{ transform: `rotateY(${k * 180}deg)` }}>
+        <span className="pay-face"><Front /></span>
+        <span className="pay-face back"><Back /></span>
+      </span>
+    </span>
+  )
 }
 
 export function PayBox({ upiId, shopName }: { upiId: string; shopName: string }) {
@@ -60,7 +69,7 @@ export function PayBox({ upiId, shopName }: { upiId: string; shopName: string })
     <>
       <button type="button" className="pay-box" onClick={() => setOpen(true)}>
         <FlipMarks />
-        <span className="pay-box-txt"><b>{t('payBtn')}</b><small>{t('payBoxSub')}</small></span>
+        <span className="pay-box-txt"><b>{t('payBtn')}</b></span>
         <span className="pay-box-go" aria-hidden="true">₹</span>
       </button>
       {open && <PayDialog upiId={upiId} shopName={shopName} onClose={() => setOpen(false)} />}

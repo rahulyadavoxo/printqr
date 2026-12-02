@@ -462,6 +462,27 @@ function HelpPopup({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Computer status bar: the UPI ID switcher (switch the active ID, add or remove one). */
+function UpiPopup({ shop, onSaved, onClose }: { shop: Shop; onSaved: (s: Shop) => void; onClose: () => void }) {
+  const { t } = useI18n()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="adm-notif-back help-pop-back upi-pop-back no-print" onClick={onClose}>
+      <div className="adm-notif help-pop" role="dialog" aria-modal="true" aria-label={t('upiListTitle')} onClick={(e) => e.stopPropagation()}>
+        <div className="adm-notif-head">
+          <b>{t('upiListTitle')}</b>
+          <button type="button" className="menu-btn" onClick={onClose} aria-label={t('close')}><Icon name="x" size={20} /></button>
+        </div>
+        <div className="help-pop-body upi-pop-body"><UpiIdsField shop={shop} onSaved={onSaved} /></div>
+      </div>
+    </div>
+  )
+}
+
 /** Shop photo in the top-right corner; its menu holds open/closed, language, settings and log out. */
 function ProfileMenu({ shop, planChip, onSettings, onLogout }: {
   shop: Shop; planChip: ReactNode; onSettings?: () => void; onLogout: () => void
@@ -524,6 +545,7 @@ export default function Dashboard() {
   // no longer sits over the page it just opened (Plan cards, QR poster, Earnings); it opens again on the next hover.
   const [sbRest, setSbRest] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [upiOpen, setUpiOpen] = useState(false)
   const supUnread = useNotices().filter((n) => n.kind === 'support').length
   const setSb = (m: SbMode) => {
     setSbState(m)
@@ -1004,6 +1026,12 @@ export default function Dashboard() {
           <span className="status-cap">{t('dActive')}: {activeCount ?? 0}</span>
           {/* Orders puts its "Finished / cancelled" toggle here, right after Active orders */}
           <span id="status-mid" className="status-mid" />
+          {/* Pro / Plus: the active UPI ID lives here on the computer; tap to switch or add (Settings keeps it on phones) */}
+          {!staff && ready && pro && (
+            <button type="button" className="status-help status-upi" onClick={() => setUpiOpen(true)} title={t('upiListTitle')}>
+              <span aria-hidden="true">₹</span> <span>{shop.upi_id || t('upiStatusAdd')}</span>
+            </button>
+          )}
           {!staff && (
             <button type="button" className="end status-help" onClick={() => setHelpOpen(true)} title={t('supTitle')} aria-label={t('supTitle')}>
               <Icon name="mail" size={14} /> <span>{t('supTitle')}</span>{supUnread > 0 && <i className="status-dot" aria-hidden="true" />}
@@ -1013,6 +1041,7 @@ export default function Dashboard() {
         </footer>
       )}
       {!IN_APP && !staff && helpOpen && <HelpPopup onClose={() => setHelpOpen(false)} />}
+      {!IN_APP && !staff && upiOpen && <UpiPopup shop={shop} onSaved={setShop} onClose={() => setUpiOpen(false)} />}
 
       <div className="page wide dash-main">
         <AppDownloadBanner />
@@ -2883,7 +2912,7 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
       </div>
       {tier === 'free'
         ? <p className="hint small upi-pro-hint"><Icon name="lock" size={13} className="ico-inl" />{t('upiListFree')}{' '}<button type="button" className="link small" onClick={onUpgrade}>{t('seePlans')}</button></p>
-        : <UpiIdsField shop={shop} onSaved={onSaved} />}
+        : <div className="upi-settings"><UpiIdsField shop={shop} onSaved={onSaved} /></div>}
       <label className="field">
         <span>{tier === 'free' && <Icon name="lock" size={13} className="ico-inl" />}{t('gLinkLabel')} <span className="pro-badge">{t('planPro')}</span></span>
         <input type="url" inputMode="url" maxLength={500} value={f.google_review_url} disabled={tier === 'free'}

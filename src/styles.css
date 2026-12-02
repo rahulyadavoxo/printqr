@@ -584,17 +584,18 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
 
 /* v52: Pay box (Pro / Plus): PhonePe / Paytm / Google Pay marks flip every 2 s, tap opens the amount popup */
 .pay-box-spacer { flex: 1; }
-.pay-box { flex: 1; min-width: 0; align-self: flex-end; display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border-radius: 18px; border: 1.5px solid var(--c-brand-200); background: var(--c-brand-50); color: var(--c-ink); font: inherit; text-align: left; cursor: pointer; }
+.pay-box { flex: 1; min-width: 0; align-self: flex-end; display: flex; align-items: center; gap: 10px; margin-top: 10px; min-height: 66px; padding: 12px; border-radius: 20px; border: 1.5px solid var(--c-brand-200); background: var(--c-brand-50); color: var(--c-ink); font: inherit; text-align: left; cursor: pointer; }
 .pay-box:hover { border-color: var(--c-brand); }
 .pay-box:active { transform: scale(.98); }
-.pay-flip { flex: none; width: 30px; height: 30px; display: grid; place-items: center; perspective: 200px; animation: payflip .45s ease-out; }
-.pay-flip svg { display: block; border-radius: 9px; }
-@keyframes payflip { from { transform: rotateY(90deg); opacity: .3; } to { transform: rotateY(0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .pay-flip { animation: none; } }
-.pay-box-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; flex: 1; }
-.pay-box-txt b { font-size: 17px; font-weight: 800; }
-.pay-box-txt small { font-size: 12px; color: var(--c-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pay-box-go { flex: none; width: 32px; height: 32px; border-radius: 99px; display: grid; place-items: center; background: var(--c-brand); color: #fff; font-weight: 800; }
+.pay-flip { flex: none; width: 40px; height: 40px; perspective: 300px; }
+.pay-coin { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.4, .1, .2, 1); }
+.pay-face { position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pay-face.back { transform: rotateY(180deg); }
+.pay-face svg { display: block; border-radius: 11px; }
+@media (prefers-reduced-motion: reduce) { .pay-coin { transition: none; } }
+.pay-box-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; flex: 1; }
+.pay-box-txt b { font-size: 23px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pay-box-go { flex: none; width: 36px; height: 36px; border-radius: 99px; display: grid; place-items: center; background: var(--c-brand); color: #fff; font-weight: 800; font-size: 18px; }
 .pay-back { position: fixed; inset: 0; z-index: 1000; background: rgba(11,18,16,.55); display: grid; place-items: end center; padding: 12px; }
 @media (min-width: 560px) { .pay-back { place-items: center; } }
 .pay-dlg { width: min(420px, 100%); background: var(--c-surface); color: var(--c-ink); border-radius: 22px; padding: 22px 18px 12px; box-shadow: var(--sh-3); text-align: center; }
@@ -608,6 +609,10 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
 .pay-quick { display: flex; gap: 8px; justify-content: center; margin: 12px 0 14px; flex-wrap: wrap; }
 .pay-quick button { border: 1px solid var(--c-line-2); background: var(--c-surface); color: var(--c-ink); border-radius: 99px; padding: 6px 14px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
 .pay-go { text-decoration: none; }
+/* the UPI ID switcher sits in the computer status bar, so Settings shows it only where there is no status bar */
+@media (min-width: 1024px) { html:not(.in-app) .dash .upi-settings { display: none; } }
+html:not(.in-app) .dash .dash-status .status-upi code, html:not(.in-app) .dash .dash-status .status-upi span:last-child { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.upi-pop-body .upi-list { margin: 0; }
 .pay-hint { margin: 8px 0 4px; font-size: 12px; color: var(--c-muted); }
 .rates-grid { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
 .input-affix { position: relative; }
