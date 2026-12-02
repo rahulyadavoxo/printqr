@@ -2074,7 +2074,7 @@ function QrTab({ shop, counters, counterId, onCounter, pro, free, plus, onUpgrad
   onCounter: (id: string) => void
   pro: boolean
   free: boolean
-  /** Plus: no "Print by Receipto" on the poster, the shop photo can sit in the middle of the QR. */
+  /** Plus: no "PrintQR by Receipto" on the poster, the shop photo can sit in the middle of the QR. */
   plus: boolean
   onUpgrade: () => void
   onSaved: (s: Shop) => void

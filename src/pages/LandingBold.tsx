@@ -56,7 +56,7 @@ export default function LandingBold() {
   }, [])
 
   const logo = (
-    <a className="lpb-logo" href="#top" onClick={go('lpb-top')} aria-label="print by Receipto">
+    <a className="lpb-logo" href="#top" onClick={go('lpb-top')} aria-label="PrintQR">
       <span className="lpb-logo-full"><Wordmark height={44} light /></span>
       <span className="lpb-logo-mark"><LogoMark size={40} /></span>
     </a>

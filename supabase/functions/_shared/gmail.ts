@@ -197,7 +197,7 @@ export function layout(title: string, bodyHtml: string, opts: LayoutOpts = {}): 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 1px 3px rgba(11,18,16,.08),0 12px 32px rgba(11,18,16,.06)">
 
 <tr><td style="background:${INK};background-image:radial-gradient(circle at 100% 0%,rgba(166,226,46,.35) 0%,rgba(166,226,46,0) 55%),linear-gradient(160deg,#0b1210 0%,#16210f 100%);padding:28px 32px 32px">
-  <img src="${LOGO}" width="120" height="48" alt="Print by Receipto" style="display:block;border:0">
+  <img src="${LOGO}" width="160" height="48" alt="PrintQR" style="display:block;border:0">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr>
     ${opts.icon ? `<td style="vertical-align:middle;padding-right:14px"><div style="width:52px;height:52px;border-radius:16px;background:rgba(166,226,46,.14);text-align:center"><img src="${SITE_URL}mail/${opts.icon}.png" width="30" height="30" alt="" style="display:inline-block;border:0;margin-top:11px"></div></td>` : ''}
     <td style="vertical-align:middle">

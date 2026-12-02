@@ -18,8 +18,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icon.svg', 'logo.svg', 'favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Print by Receipto – Scan, upload, print',
-        short_name: 'Print',
+        name: 'PrintQR – Scan, upload, print',
+        short_name: 'PrintQR',
         description: 'QR file upload and print queue for cyber cafes',
         theme_color: '#0b1210',
         background_color: '#ffffff',

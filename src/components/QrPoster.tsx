@@ -165,7 +165,7 @@ const QrPoster = forwardRef<HTMLDivElement, Props>(function QrPoster({ shop, url
           <div className={`qp-lg${logo === 'initials' ? ' mono' : ''}`}>{center}</div>
           <div className="qp-ps">{t('cardTag')}<small>{t('qpSub')}</small></div>
         </div>
-        {!plus && <div className="qp-by">Print by Receipto</div>}
+        {!plus && <div className="qp-by">PrintQR by Receipto</div>}
       </header>
       <section>
         <h1 ref={nameRef} className="qp-nm">{name}</h1>

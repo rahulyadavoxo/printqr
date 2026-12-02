@@ -136,7 +136,7 @@ export default function LandingDuo() {
   const untilt = (e: MouseEvent<HTMLDivElement>) => { e.currentTarget.style.transform = '' }
 
   const logo = (
-    <a className="lpd-logo" href="#top" onClick={go('lpd-top')} aria-label="print by Receipto">
+    <a className="lpd-logo" href="#top" onClick={go('lpd-top')} aria-label="PrintQR">
       <span className="lpd-logo-full"><Wordmark height={44} light /></span>
       <span className="lpd-logo-mark"><LogoMark size={40} /></span>
     </a>
