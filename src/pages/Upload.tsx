@@ -216,6 +216,22 @@ export default function Upload() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug])
 
+  /** Fresh shop row without a page reload (the shop may switch its UPI ID, open/close or change rates while this page is open). */
+  async function refreshShop(): Promise<ShopPublic | null> {
+    const { data, error } = await supabase.rpc('get_shop_public', { p_slug: slug })
+    const row = error ? null : (data as ShopPublic[] | null)?.[0] ?? null
+    if (row) setShop(row)
+    return row
+  }
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') void refreshShop() }
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('focus', onShow)
+    const id = window.setInterval(onShow, 60000)
+    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); window.clearInterval(id) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug])
+
   // Counter QR (?c=<id>): show the counter name. Before the v2 database update this RPC does not exist; ignore.
   useEffect(() => {
     if (!counterId) return
@@ -602,7 +618,7 @@ export default function Upload() {
         <RatePapers bw={shop.rates.bw_single} color={shop.rates.color_single} />
         <div className="shop-head-foot">
           {/* v52: Pay any amount to the shop's active UPI ID (Pro / Plus only) */}
-          {shop.is_pro && shop.upi_id ? <PayBox upiId={shop.upi_id} shopName={shop.name} /> : <span className="pay-box-spacer" />}
+          {shop.is_pro && shop.upi_id ? <PayBox upiId={shop.upi_id} shopName={shop.name} fresh={async () => { const r = await refreshShop(); return r ? (r.is_pro ? r.upi_id || '' : '') : null }} /> : <span className="pay-box-spacer" />}
           <img className="shop-standee" src={shop.is_open ? standeeUrl : closedStandeeUrl} alt="" aria-hidden="true" width={160} height={132} />
         </div>
       </header>

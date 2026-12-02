@@ -61,25 +61,37 @@ function FlipMarks() {
   )
 }
 
-export function PayBox({ upiId, shopName }: { upiId: string; shopName: string }) {
+export function PayBox({ upiId, shopName, fresh }: {
+  upiId: string; shopName: string
+  /** Reads the shop's active UPI ID from the server ('' = none now, null = could not check). */
+  fresh?: () => Promise<string | null>
+}) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [id, setId] = useState<string | null>(null)
   if (!validUpiId(upiId)) return null
+  async function tap() {
+    setOpen(true)
+    if (!fresh) { setId(upiId); return }
+    setId(null)
+    const now = await fresh()
+    setId(now === null ? upiId : now)
+  }
   return (
     <>
-      <button type="button" className="pay-box" onClick={() => setOpen(true)}>
+      <button type="button" className="pay-box" onClick={() => void tap()}>
         <FlipMarks />
         <span className="pay-box-txt"><b>{t('payBtn')}</b></span>
         <span className="pay-box-go" aria-hidden="true">₹</span>
       </button>
-      {open && <PayDialog upiId={upiId} shopName={shopName} onClose={() => setOpen(false)} />}
+      {open && <PayDialog upiId={id} shopName={shopName} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 const QUICK = [10, 20, 50, 100]
 
-function PayDialog({ upiId, shopName, onClose }: { upiId: string; shopName: string; onClose: () => void }) {
+function PayDialog({ upiId, shopName, onClose }: { upiId: string | null; shopName: string; onClose: () => void }) {
   const { t } = useI18n()
   const [amt, setAmt] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -91,13 +103,14 @@ function PayDialog({ upiId, shopName, onClose }: { upiId: string; shopName: stri
   }, [onClose])
   const n = Number(amt)
   const ok = /^\d{1,6}(\.\d{1,2})?$/.test(amt) && n >= 1 && n <= 100000
-  const link = ok ? upiLink({ upiId, payee: shopName, amount: n, note: `PrintQR ${shopName}` }) : null
+  const live = !!upiId && validUpiId(upiId)
+  const link = ok && live ? upiLink({ upiId: upiId!, payee: shopName, amount: n, note: `PrintQR ${shopName}` }) : null
   const shown = ok ? (Number.isInteger(n) ? String(n) : n.toFixed(2)) : ''
   return (
     <div className="pay-back" role="dialog" aria-modal="true" aria-labelledby="pay-title" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="pay-dlg">
         <h2 id="pay-title">{t('payTitle', { shop: shopName })}</h2>
-        <p className="pay-to">{t('payTo')} <code>{upiId}</code></p>
+        <p className="pay-to">{t('payTo')} <code>{upiId === null ? '…' : upiId || '—'}</code></p>
         <label className="pay-amt">
           <span aria-hidden="true">₹</span>
           <input ref={inputRef} inputMode="decimal" placeholder="0" aria-label={t('payAmount')} value={amt} maxLength={9}
