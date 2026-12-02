@@ -66,8 +66,9 @@ function UploadPreview({ shopName = 'Sharma Xerox', address = 'Main Market' }: {
                 </div>
                 <span className="open-chip is-open"><span className="open-dot" aria-hidden="true" />{t('shopOpen')}</span>
               </div>
+              <RatePapers bw={RATES.bw_single} color={RATES.color_single} />
               <div className="shop-head-foot">
-                <RatePapers bw={RATES.bw_single} color={RATES.color_single} />
+                <span className="pay-box-spacer" />
                 <img className="shop-standee" src={standeeUrl} alt="" aria-hidden="true" width={160} height={132} />
               </div>
             </header>

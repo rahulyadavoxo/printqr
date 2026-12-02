@@ -13,6 +13,7 @@ import { nextOpening, normHours, timeLabel } from '../lib/hours'
 import AdSlot from '../components/AdSlot'
 import Icon from '../components/Icon'
 import { CopiesField, FileBadge, RatePapers, SideColor, UploadOpts } from '../components/UploadParts'
+import { PayBox } from '../components/ShopPay'
 import { ImageLightbox, LocalImageThumb, ViewImg } from '../components/ImagePreview'
 import { makeThumb, thumbPath } from '../lib/thumb'
 import PagePicker from '../components/PagePicker'
@@ -598,8 +599,10 @@ export default function Upload() {
           </span>
         </div>
         {counterName && <p className="counter-tag"><Icon name="receipt" size={14} className="ico-inl" />{t('uCounter', { name: counterName })}</p>}
+        <RatePapers bw={shop.rates.bw_single} color={shop.rates.color_single} />
         <div className="shop-head-foot">
-          <RatePapers bw={shop.rates.bw_single} color={shop.rates.color_single} />
+          {/* v52: Pay any amount to the shop's active UPI ID (Pro / Plus only) */}
+          {shop.is_pro && shop.upi_id ? <PayBox upiId={shop.upi_id} shopName={shop.name} /> : <span className="pay-box-spacer" />}
           <img className="shop-standee" src={shop.is_open ? standeeUrl : closedStandeeUrl} alt="" aria-hidden="true" width={160} height={132} />
         </div>
       </header>

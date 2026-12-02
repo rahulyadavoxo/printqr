@@ -32,6 +32,8 @@ import { QrLoadBlock } from '../components/QrLoader'
 import { Period, startUpgrade, callFn, Tier, TIER_PRICES, yearlyOff } from '../lib/billing'
 import type { CouponDeal } from '../lib/billing'
 import { ask as askConfirm } from '../components/ConfirmHost'
+import { UpiScanButton } from '../components/UpiScan'
+import { MAX_UPI_IDS, validUpiId } from '../lib/upi'
 import { BillingPayment, downloadReceipt, money } from '../lib/receipt'
 import { SELLER } from '../lib/seller'
 import { FILE_REPORT_REASONS, FILE_REPORT_REASON_KEY, FileReportReason } from '../lib/fileReports'
@@ -2754,6 +2756,68 @@ function SettingsHub({ plus, free, onOpen, onPlan, onLogout, version, profile }:
   )
 }
 
+/** v52 (Pro / Plus): up to 4 saved UPI IDs. Tapping one makes it the active ID (customer Pay button + status page) at once. */
+function UpiIdsField({ shop, onSaved }: { shop: Shop; onSaved: (s: Shop) => void }) {
+  const { t, te } = useI18n()
+  const list = shop.upi_ids?.length ? shop.upi_ids : shop.upi_id ? [shop.upi_id] : []
+  const active = shop.upi_id || ''
+  const [add, setAdd] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function put(ids: string[], act: string | null) {
+    if (busy) return false
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.from('shops').update({ upi_ids: ids, upi_id: act }).eq('id', shop.id).select().single()
+    setBusy(false)
+    if (error) { setErr(te(error)); return false }
+    onSaved(data as Shop)
+    return true
+  }
+  async function addId(v: string) {
+    const id = v.trim()
+    if (!validUpiId(id)) return setErr(t('upiListBad'))
+    if (list.some((x) => x.toLowerCase() === id.toLowerCase())) return setErr(t('upiListDup'))
+    if (list.length >= MAX_UPI_IDS) return setErr(t('upiListMax'))
+    if (await put([...list, id], active || id)) setAdd('')
+  }
+  async function remove(id: string) {
+    if (!await askConfirm(t('upiListRemoveAsk', { id }), { icon: 'trash' })) return
+    const next = list.filter((x) => x !== id)
+    await put(next, id === active ? next[0] ?? null : active || null)
+  }
+  return (
+    <div className="field upi-list">
+      <span>{t('upiListTitle')} <span className="pro-badge">{t('planPro')}</span></span>
+      {list.length > 0 && (
+        <div className="upi-rows" role="radiogroup" aria-label={t('upiListTitle')}>
+          {list.map((id) => (
+            <div key={id} className={`upi-row${id === active ? ' on' : ''}`}>
+              <button type="button" role="radio" aria-checked={id === active} className="upi-pick" disabled={busy}
+                onClick={() => { if (id !== active) void put(list, id) }}>
+                <span className="upi-dot" aria-hidden="true" />
+                <code>{id}</code>
+                {id === active && <span className="upi-on">{t('upiListActive')}</span>}
+              </button>
+              <button type="button" className="upi-del" aria-label={t('upiListRemove')} title={t('upiListRemove')} disabled={busy} onClick={() => void remove(id)}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {list.length < MAX_UPI_IDS && (
+        <div className="su-upi upi-add">
+          <input value={add} onChange={(e) => { setAdd(e.target.value); setErr('') }} placeholder="shopname@okaxis" autoCapitalize="none" spellCheck={false}
+            aria-label={t('upiListAdd')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addId(add) } }} />
+          <UpiScanButton onFound={(u) => void addId(u)} />
+          <button type="button" className="btn" disabled={busy || !add.trim()} onClick={() => void addId(add)}>{t('upiListAdd')}</button>
+        </div>
+      )}
+      <small className="hint">{err ? <span className="err-text">{err}</span> : t('upiListHint', { n: MAX_UPI_IDS })}</small>
+    </div>
+  )
+}
+
 function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop) => void; onUpgrade: () => void }) {
   const { t, tn, te } = useI18n()
   const tier = shopTier(shop)
@@ -2792,7 +2856,8 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
         name: f.name.trim(),
         address: f.address.trim() || null,
         phone: f.phone.trim() || null,
-        upi_id: f.upi_id.trim() || null,
+        // Pro / Plus manage UPI IDs in the list below (it saves on every tap)
+        ...(tier === 'free' ? { upi_id: f.upi_id.trim() || null } : {}),
         auto_delete_hours: Number(f.auto_delete_hours),
         // only sent when changed, so saving works before the v49 database update has run
         ...(tier !== 'free' && g !== (shop.google_review_url || '') ? { google_review_url: g || null } : {})
@@ -2814,8 +2879,11 @@ function Settings({ shop, onSaved, onUpgrade }: { shop: Shop; onSaved: (s: Shop)
       <label className="field"><span>{t('address')}</span><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
       <div className="grid2">
         <label className="field"><span>{t('phone')}</span><input value={f.phone} inputMode="tel" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
-        <label className="field"><span>{t('upiId')}</span><input value={f.upi_id} onChange={(e) => setF({ ...f, upi_id: e.target.value })} placeholder="shopname@okaxis" /></label>
+        {tier === 'free' && <label className="field"><span>{t('upiId')}</span><input value={f.upi_id} onChange={(e) => setF({ ...f, upi_id: e.target.value })} placeholder="shopname@okaxis" /></label>}
       </div>
+      {tier === 'free'
+        ? <p className="hint small upi-pro-hint"><Icon name="lock" size={13} className="ico-inl" />{t('upiListFree')}{' '}<button type="button" className="link small" onClick={onUpgrade}>{t('seePlans')}</button></p>
+        : <UpiIdsField shop={shop} onSaved={onSaved} />}
       <label className="field">
         <span>{tier === 'free' && <Icon name="lock" size={13} className="ico-inl" />}{t('gLinkLabel')} <span className="pro-badge">{t('planPro')}</span></span>
         <input type="url" inputMode="url" maxLength={500} value={f.google_review_url} disabled={tier === 'free'}

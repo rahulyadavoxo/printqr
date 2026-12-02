@@ -89,6 +89,8 @@ export type Shop = {
   address: string | null
   phone: string | null
   upi_id: string | null
+  /** v52: saved UPI IDs (max 4, Pro / Plus); upi_id is the active one. */
+  upi_ids?: string[]
   is_open: boolean
   rates: Rates
   auto_delete_hours: number
