@@ -6961,9 +6961,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.get_shop_public(text) to anon, authenticated;
 
--- ============================================================
+-- ======================================================================
 -- migrations/2026-12-02-v50-ip-header.sql
--- ============================================================
+-- ======================================================================
 -- PrintQR v50 migration (2026-12-02): per-IP rate limits can no longer be dodged with a fake header.
 -- Security audit 2026-12-02: when cf-connecting-ip was missing, request_ip_hash() used the FIRST
 -- x-forwarded-for entry (or x-real-ip), both of which the caller can write. Now: cf-connecting-ip
