@@ -462,23 +462,35 @@ function HelpPopup({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** Computer status bar: the UPI ID switcher (switch the active ID, add or remove one). */
-function UpiPopup({ shop, onSaved, onClose }: { shop: Shop; onSaved: (s: Shop) => void; onClose: () => void }) {
+/** Computer status bar: the UPI ID switcher, a popover right above the capsule (no backdrop).
+    Picking an ID makes it active and closes it; add / remove keep it open. */
+function UpiPopup({ shop, onSaved, anchor, onEnter, onLeave, onClose }: {
+  shop: Shop; onSaved: (s: Shop) => void; anchor: HTMLElement | null; onEnter: () => void; onLeave: () => void; onClose: () => void
+}) {
   const { t } = useI18n()
+  const ref = useRef<HTMLDivElement>(null)
+  const [right, setRight] = useState(12)
   useEffect(() => {
+    const place = () => { if (anchor) setRight(Math.max(8, window.innerWidth - anchor.getBoundingClientRect().right)) }
+    place()
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onDown = (e: PointerEvent) => {
+      const el = e.target as Node
+      if (ref.current?.contains(el) || anchor?.contains(el) || (el as Element).closest?.('[aria-modal="true"]')) return
+      onClose()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    window.addEventListener('resize', place)
+    document.addEventListener('pointerdown', onDown)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place); document.removeEventListener('pointerdown', onDown) }
+  }, [anchor, onClose])
   return (
-    <div className="adm-notif-back help-pop-back upi-pop-back no-print" onClick={onClose}>
-      <div className="adm-notif help-pop" role="dialog" aria-modal="true" aria-label={t('upiListTitle')} onClick={(e) => e.stopPropagation()}>
-        <div className="adm-notif-head">
-          <b>{t('upiListTitle')}</b>
-          <button type="button" className="menu-btn" onClick={onClose} aria-label={t('close')}><Icon name="x" size={20} /></button>
-        </div>
-        <div className="help-pop-body upi-pop-body"><UpiIdsField shop={shop} onSaved={onSaved} /></div>
+    <div ref={ref} className="upi-pop no-print" role="dialog" aria-label={t('upiListTitle')} style={{ right }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <div className="upi-pop-head">
+        <b>{t('upiListTitle')}</b>
+        <button type="button" className="menu-btn" onClick={onClose} aria-label={t('close')}><Icon name="x" size={18} /></button>
       </div>
+      <UpiIdsField shop={shop} onSaved={onSaved} bare onPicked={onClose} />
     </div>
   )
 }
@@ -546,6 +558,15 @@ export default function Dashboard() {
   const [sbRest, setSbRest] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [upiOpen, setUpiOpen] = useState(false)
+  const upiCapRef = useRef<HTMLButtonElement>(null)
+  // UPI capsule: opens on click / tap or on mouse hover; hover-out closes after a short grace so the pointer can move into the popover
+  const upiTimer = useRef<number | undefined>(undefined)
+  const upiHover = {
+    enter: () => { window.clearTimeout(upiTimer.current); setUpiOpen(true) },
+    // a confirm / scanner dialog opened from the popover keeps it open
+    leave: () => { window.clearTimeout(upiTimer.current); upiTimer.current = window.setTimeout(() => { if (!document.querySelector('[aria-modal="true"]')) setUpiOpen(false) }, 300) },
+    open: () => { window.clearTimeout(upiTimer.current); setUpiOpen(true) },
+  }
   const supUnread = useNotices().filter((n) => n.kind === 'support').length
   const setSb = (m: SbMode) => {
     setSbState(m)
@@ -1028,7 +1049,8 @@ export default function Dashboard() {
           <span id="status-mid" className="status-mid" />
           {/* Pro / Plus: the active UPI ID sits on the right of the computer status bar; tap to switch or add (Settings keeps it on phones) */}
           {!staff && ready && pro && (
-            <button type="button" className="end status-help status-upi" onClick={() => setUpiOpen(true)} title={t('upiListTitle')}>
+            <button ref={upiCapRef} type="button" className={`end status-help status-upi${upiOpen ? ' on' : ''}`} aria-expanded={upiOpen} aria-haspopup="dialog"
+              onClick={() => upiHover.open()} onMouseEnter={() => upiHover.enter()} onMouseLeave={() => upiHover.leave()}>
               <span aria-hidden="true">₹</span> <span>{shop.upi_id || t('upiStatusAdd')}</span>
             </button>
           )}
@@ -1041,7 +1063,7 @@ export default function Dashboard() {
         </footer>
       )}
       {!IN_APP && !staff && helpOpen && <HelpPopup onClose={() => setHelpOpen(false)} />}
-      {!IN_APP && !staff && upiOpen && <UpiPopup shop={shop} onSaved={setShop} onClose={() => setUpiOpen(false)} />}
+      {!IN_APP && !staff && upiOpen && <UpiPopup shop={shop} onSaved={setShop} anchor={upiCapRef.current} onEnter={upiHover.enter} onLeave={upiHover.leave} onClose={() => { window.clearTimeout(upiTimer.current); setUpiOpen(false) }} />}
 
       <div className="page wide dash-main">
         <AppDownloadBanner />
@@ -2786,7 +2808,7 @@ function SettingsHub({ plus, free, onOpen, onPlan, onLogout, version, profile }:
 }
 
 /** v52 (Pro / Plus): up to 4 saved UPI IDs. Tapping one makes it the active ID (customer Pay button + status page) at once. */
-function UpiIdsField({ shop, onSaved }: { shop: Shop; onSaved: (s: Shop) => void }) {
+function UpiIdsField({ shop, onSaved, bare, onPicked }: { shop: Shop; onSaved: (s: Shop) => void; bare?: boolean; onPicked?: () => void }) {
   const { t, te } = useI18n()
   const list = shop.upi_ids?.length ? shop.upi_ids : shop.upi_id ? [shop.upi_id] : []
   const active = shop.upi_id || ''
@@ -2816,13 +2838,13 @@ function UpiIdsField({ shop, onSaved }: { shop: Shop; onSaved: (s: Shop) => void
   }
   return (
     <div className="field upi-list">
-      <span>{t('upiListTitle')} <span className="pro-badge">{t('planPro')}</span></span>
+      {!bare && <span>{t('upiListTitle')} <span className="pro-badge">{t('planPro')}</span></span>}
       {list.length > 0 && (
         <div className="upi-rows" role="radiogroup" aria-label={t('upiListTitle')}>
           {list.map((id) => (
             <div key={id} className={`upi-row${id === active ? ' on' : ''}`}>
               <button type="button" role="radio" aria-checked={id === active} className="upi-pick" disabled={busy}
-                onClick={() => { if (id !== active) void put(list, id) }}>
+                onClick={async () => { if (id === active) return onPicked?.(); if (await put(list, id)) onPicked?.() }}>
                 <span className="upi-dot" aria-hidden="true" />
                 <code>{id}</code>
                 {id === active && <span className="upi-on">{t('upiListActive')}</span>}

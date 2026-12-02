@@ -612,7 +612,11 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
 /* the UPI ID switcher sits in the computer status bar, so Settings shows it only where there is no status bar */
 @media (min-width: 1024px) { html:not(.in-app) .dash .upi-settings { display: none; } }
 html:not(.in-app) .dash .dash-status .status-upi code, html:not(.in-app) .dash .dash-status .status-upi span:last-child { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.upi-pop-body .upi-list { margin: 0; }
+.upi-pop { position: fixed; bottom: calc(var(--vs-status, 24px) + 8px); z-index: 80; width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 120px); overflow-y: auto;
+  background: var(--c-surface); color: var(--c-ink); border: 1px solid var(--c-line); border-radius: 16px; box-shadow: 0 14px 40px rgba(11, 18, 16, .25); padding: 4px 12px 8px; animation: cf-fade .15s ease-out; }
+.upi-pop-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 8px 4px; font-size: 15px; }
+.upi-pop .upi-list { margin: 0; }
+html:not(.in-app) .dash .dash-status .status-upi.on { color: var(--c-ink); border-color: var(--c-brand); }
 .pay-hint { margin: 8px 0 4px; font-size: 12px; color: var(--c-muted); }
 .rates-grid { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
 .input-affix { position: relative; }
@@ -3615,6 +3619,8 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .upi-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: var(--r-sm); border: 1.5px solid var(--c-line-2); background: var(--c-surface); color: var(--c-ink); font: inherit; text-align: left; cursor: pointer; }
 .upi-pick code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .upi-dot { flex: none; width: 18px; height: 18px; border-radius: 99px; border: 2px solid var(--c-line-2); }
+/* only the active ID is highlighted; hover changes nothing but the cursor */
+.upi-row:not(.on) .upi-pick, .upi-row:not(.on) .upi-pick:hover { background: var(--c-surface); border-color: var(--c-line-2); }
 .upi-row.on .upi-pick { border-color: var(--c-brand); background: var(--c-brand-50); }
 .upi-row.on .upi-dot { border-color: var(--c-brand); box-shadow: inset 0 0 0 3px var(--c-surface); background: var(--c-brand); }
 .upi-on { flex: none; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--c-brand-700); }
