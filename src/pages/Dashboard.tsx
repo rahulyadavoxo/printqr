@@ -1026,14 +1026,14 @@ export default function Dashboard() {
           <span className="status-cap">{t('dActive')}: {activeCount ?? 0}</span>
           {/* Orders puts its "Finished / cancelled" toggle here, right after Active orders */}
           <span id="status-mid" className="status-mid" />
-          {/* Pro / Plus: the active UPI ID lives here on the computer; tap to switch or add (Settings keeps it on phones) */}
+          {/* Pro / Plus: the active UPI ID sits on the right of the computer status bar; tap to switch or add (Settings keeps it on phones) */}
           {!staff && ready && pro && (
-            <button type="button" className="status-help status-upi" onClick={() => setUpiOpen(true)} title={t('upiListTitle')}>
+            <button type="button" className="end status-help status-upi" onClick={() => setUpiOpen(true)} title={t('upiListTitle')}>
               <span aria-hidden="true">₹</span> <span>{shop.upi_id || t('upiStatusAdd')}</span>
             </button>
           )}
           {!staff && (
-            <button type="button" className="end status-help" onClick={() => setHelpOpen(true)} title={t('supTitle')} aria-label={t('supTitle')}>
+            <button type="button" className={`${ready && pro ? '' : 'end '}status-help`} onClick={() => setHelpOpen(true)} title={t('supTitle')} aria-label={t('supTitle')}>
               <Icon name="mail" size={14} /> <span>{t('supTitle')}</span>{supUnread > 0 && <i className="status-dot" aria-hidden="true" />}
             </button>
           )}
