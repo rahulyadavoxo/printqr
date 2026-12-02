@@ -845,6 +845,16 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
     private static final String RAW_BRIDGE = "__PQN";
     /** Random per app run. Never leaves the app except inside the script for the app's own origin. */
     private final String bridgeKey = newBridgeKey();
+
+    /** A file name with no path parts or control characters, at most 120 characters. */
+    static String safeFileName(String name) {
+        String n = name == null ? "" : name;
+        n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
+        n = n.replaceAll("[\\x00-\\x1f<>:\"|?*]", "_").trim();
+        while (n.startsWith(".")) n = n.substring(1);
+        if (n.length() > 120) n = n.substring(n.length() - 120);
+        return n.isEmpty() ? "file" : n;
+    }
     /** True when the WebView runs bridgeWrapperJs at document start in app-origin frames only. */
     private boolean wrapperAtStart = false;
     private String wrapperJs;
@@ -1197,7 +1207,9 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
         }
 
         @JavascriptInterface
-        public void saveFile(String k, String base64, String name, String mime) {
+        public void saveFile(String k, String base64, String rawName, String mime) {
+            // Audit 2026-12-02: only a plain file name (no folders, no "..") reaches the file system / MediaStore.
+            final String name = safeFileName(rawName);
             if (!trusted(k)) return;
             try {
                 byte[] data = Base64.decode(base64, Base64.DEFAULT);

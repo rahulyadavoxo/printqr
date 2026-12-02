@@ -31,7 +31,7 @@ function latin1(bytes: Uint8Array): string {
 function scanCount(bytes: Uint8Array, decoded?: string): number {
   const text = decoded ?? latin1(bytes)
   let max = 0
-  for (const m of text.matchAll(/\/Type\s*\/Pages\b/g)) {
+  for (const m of text.matchAll(/\/Type(?:\s|%[^\r\n]*[\r\n])*\/Pages\b/g)) {
     const at = m.index ?? 0
     const objAt = text.lastIndexOf('obj', at)
     const start = objAt >= 0 && at - objAt <= SCAN_WINDOW ? objAt : Math.max(0, at - SCAN_WINDOW)
@@ -64,30 +64,42 @@ const MAX_PARSE = 20 * 1024 * 1024
 /** Leaf page objects written as plain text ("/Type /Page", not "/Pages"). */
 function leafCount(text: string): number {
   let n = 0
-  for (const _ of text.matchAll(/\/Type\s*\/Page(?![A-Za-z])/g)) n++
+  for (const _ of text.matchAll(/\/Type(?:\s|%[^\r\n]*[\r\n])*\/Page(?![A-Za-z])/g)) n++
   return n
 }
 
+/** PDF names may hide letters as #xx escapes (/#50ages is /Pages) and the parser accepts them, so the
+ *  text scan decodes them first. Without this a forged "/Type /Pages /Count 1" plus the real page tree
+ *  written with escapes counted 1 page for a 5-page file (security audit 2026-12-02). */
+function decodeNames(text: string): string {
+  return text.replace(/\/[A-Za-z0-9#]*#[0-9A-Fa-f]{2}[A-Za-z0-9#]*/g,
+    (n) => n.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))))
+}
+
 async function countPages(bytes: Uint8Array): Promise<Count> {
-  const text = latin1(bytes)
+  const raw = latin1(bytes)
+  const text = decodeNames(raw)
   const encrypted = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(text)
   const why = (): Count => ({ why: encrypted ? 'encrypted' : 'unreadable' })
-  // 1. No object streams: every page-tree node is plain text. The biggest /Count of a /Pages node is trusted
-  //    unless more plain /Type /Page leaves exist than it says (a forged small root /Count): then only the
-  //    real parser, which walks the /Kids tree, is trusted.
-  if (!/\/Type\s*\/ObjStm\b/.test(text)) {
+  // 1. Whenever it fits the CPU / memory budget, the real parser decides: it walks the page tree from the
+  //    document catalog, so forged or hidden /Pages nodes cannot change the count (audit 2026-12-02: the
+  //    text scan alone could be fooled into charging for fewer pages than the file prints).
+  if (bytes.byteLength <= MAX_PARSE && objectCount(text) <= MAX_OBJECTS) {
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false })
+      const n = doc.getPageCount()
+      if (n > 0) return { pages: n }
+    } catch { /* unreadable by the parser: fall back to the text scan */ }
+  }
+  // 2. Too big for the parser (or it failed): the text scan, only without object streams (then every
+  //    page-tree node is plain text) and only when no more plain page leaves exist than the biggest /Count.
+  // A /Count given as a reference ("/Count 12 0 R") cannot be read by the scan: not trusted.
+  if (!/\/Type\s*\/ObjStm\b/.test(text) && !/\/Count\s+\d+\s+\d+\s+R\b/.test(text)) {
     const n = scanCount(bytes, text)
     if (n > 0 && leafCount(text) <= n) return { pages: n }
   }
-  // 2. Too big or too many objects for the parser's CPU / memory budget: not counted (unverified).
   if (bytes.byteLength > MAX_PARSE) return { why: 'too_big' }
   if (objectCount(text) > MAX_OBJECTS) return { why: 'too_complex' }
-  // 3. The real parser (page count = pages found by walking the page tree).
-  try {
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false })
-    const n = doc.getPageCount()
-    if (n > 0) return { pages: n }
-  } catch { /* unreadable */ }
   return why()
 }
 
@@ -162,6 +174,16 @@ function heifBrand(b: Uint8Array): boolean {
   return compat.length === 0 || compat.some((c) => HEIF_BRANDS.has(c))
 }
 
+/** A ZIP is only an Office file when its first entry is an Office (OOXML / ODF) part, not any ZIP
+ *  (security audit 2026-12-02). The first entry's name starts at byte 30, its length is at byte 26. */
+const OFFICE_ZIP_FIRST = ['[Content_Types].xml', '_rels/', 'docProps/', 'word/', 'xl/', 'ppt/', 'customXml/', 'mimetype', 'META-INF/']
+function officeZip(b: Uint8Array): boolean {
+  if (b.length < 31) return false
+  const len = b[26] | (b[27] << 8)
+  const name = String.fromCharCode(...b.subarray(30, Math.min(b.length, 30 + len)))
+  return OFFICE_ZIP_FIRST.some((p) => name.startsWith(p) || (name.length < p.length && p.startsWith(name) && name.length >= 4))
+}
+
 /** The file's real kind from its first bytes. Families, not exact types: a PNG named .jpg is still a picture. */
 function sniff(b: Uint8Array): 'pdf' | 'image' | 'office' | null {
   if (ascii(b, 0, b.length).includes('%PDF-')) return 'pdf'
@@ -169,7 +191,7 @@ function sniff(b: Uint8Array): 'pdf' | 'image' | 'office' | null {
   if (startsWith(b, [0x89, 0x50, 0x4e, 0x47])) return 'image' // PNG
   if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') return 'image'
   if (ascii(b, 4, 8) === 'ftyp') return heifBrand(b) ? 'image' : null // HEIC / HEIF / AVIF only (not MP4 / MOV)
-  if (startsWith(b, [0x50, 0x4b, 0x03, 0x04])) return 'office' // docx / xlsx / pptx (zip)
+  if (startsWith(b, [0x50, 0x4b, 0x03, 0x04])) return officeZip(b) ? 'office' : null // docx / xlsx / pptx (zip)
   if (startsWith(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'office' // doc / xls / ppt
   return null
 }
@@ -245,7 +267,7 @@ Deno.serve(async (req) => {
     const pdfFile = (f: FileRow) => f.mime === 'application/pdf'
     for (const f of files) {
       if (!pdfFile(f)) {
-        checkKind(await head(f.storage_path, 64), f.mime)
+        checkKind(await head(f.storage_path, 128), f.mime)
         continue
       }
       if (Date.now() - started > TIME_BUDGET_MS) {

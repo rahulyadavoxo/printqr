@@ -29,6 +29,16 @@ function heifBrand(b: Uint8Array): boolean {
   return compat.length === 0 || compat.some((c) => HEIF_BRANDS.has(c))
 }
 
+/** A ZIP is only an Office file when its first entry is an Office (OOXML / ODF) part, not any ZIP
+ *  (security audit 2026-12-02). The first entry's name starts at byte 30, its length is at byte 26. */
+const OFFICE_ZIP_FIRST = ['[Content_Types].xml', '_rels/', 'docProps/', 'word/', 'xl/', 'ppt/', 'customXml/', 'mimetype', 'META-INF/']
+function officeZip(b: Uint8Array): boolean {
+  if (b.length < 31) return false
+  const len = b[26] | (b[27] << 8)
+  const name = String.fromCharCode(...b.subarray(30, Math.min(b.length, 30 + len)))
+  return OFFICE_ZIP_FIRST.some((p) => name.startsWith(p) || (name.length < p.length && p.startsWith(name) && name.length >= 4))
+}
+
 /** The file's real kind from its first bytes (families, like the server: a PNG named .jpg is still a picture). */
 export function sniff(b: Uint8Array): Family | null {
   if (ascii(b, 0, b.length).includes('%PDF-')) return 'pdf'
@@ -36,7 +46,7 @@ export function sniff(b: Uint8Array): Family | null {
   if (startsWith(b, [0x89, 0x50, 0x4e, 0x47])) return 'image'
   if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') return 'image'
   if (ascii(b, 4, 8) === 'ftyp') return heifBrand(b) ? 'image' : null
-  if (startsWith(b, [0x50, 0x4b, 0x03, 0x04])) return 'office'
+  if (startsWith(b, [0x50, 0x4b, 0x03, 0x04])) return officeZip(b) ? 'office' : null
   if (startsWith(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'office'
   return null
 }

@@ -1298,10 +1298,12 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
     if ((window as unknown as { PQDesktop?: unknown }).PQDesktop) {
       const { data, error } = await supabase.storage.from('uploads').createSignedUrl(path, 600)
       if (error || !data) return setErr(error ? te(error) : t('fileOpenFail'))
-      window.open(data.signedUrl, '_blank')
+      window.open(data.signedUrl, '_blank', 'noopener')
       return
     }
     const w = window.open('', '_blank')
+    // The customer's file page must not reach back into the dashboard (window.opener), audit 2026-12-02.
+    if (w) try { w.opener = null } catch { /* app wrappers return a stand-in window */ }
     const { data, error } = await supabase.storage.from('uploads').createSignedUrl(path, 600)
     if (error || !data) {
       w?.close()
@@ -1462,7 +1464,7 @@ function Orders({ shop, counters, onCount, canPrint = true, autoPrintAllowed = f
           if (fired) return
           fired = true
           window.setTimeout(() => {
-            try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { window.open(fileUrl, '_blank') }
+            try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { window.open(fileUrl, '_blank', 'noopener') }
             resolve()
           }, pdf ? 1200 : 400)
         }

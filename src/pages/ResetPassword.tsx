@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { recoverySessionReady } from '../lib/recovery'
+import { clearResetAsked, confirmResetEmail, recoverySessionReady, resetNeedsEmail } from '../lib/recovery'
 import { useI18n } from '../lib/i18n'
 import { LogoMark, TopBar } from '../components/TopBar'
 import { ResetSkelBody } from '../components/Skeletons'
@@ -10,13 +10,15 @@ import PasswordInput from '../components/PasswordInput'
 export default function ResetPassword() {
   const { t, te } = useI18n()
   const nav = useNavigate()
-  const [state, setState] = useState<'checking' | 'ready' | 'invalid' | 'done'>('checking')
+  const [state, setState] = useState<'checking' | 'email' | 'ready' | 'invalid' | 'done'>(() => (resetNeedsEmail() ? 'email' : 'checking'))
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
   useEffect(() => {
+    if (resetNeedsEmail()) return
     let stop = false
     void recoverySessionReady().then((ok) => {
       if (!stop) setState(ok ? 'ready' : 'invalid')
@@ -29,11 +31,20 @@ export default function ResetPassword() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setMsg(null)
+    if (state === 'email') {
+      setBusy(true)
+      const ok = await confirmResetEmail(email)
+      setBusy(false)
+      if (ok) setState('ready')
+      else setMsg(t('rpEmailWrong'))
+      return
+    }
     if (password !== confirm) return setMsg(t('rpMismatch'))
     setBusy(true)
     try {
       const { error } = await supabase.auth.updateUser({ password })
       if (error) throw error
+      clearResetAsked()
       setState('done')
       setTimeout(() => nav('/dashboard', { replace: true }), 1500)
     } catch (err) {
@@ -59,6 +70,17 @@ export default function ResetPassword() {
               <button type="button" className="btn primary block lg" onClick={() => nav('/login?mode=forgot', { replace: true })}>
                 {t('rpRequestNew')}
               </button>
+            </>
+          )}
+          {state === 'email' && (
+            <>
+              <p className="muted center">{t('rpEmailSub')}</p>
+              <label className="field">
+                <span>{t('email')}</span>
+                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+              {msg && <p className="notice error">{msg}</p>}
+              <button className="btn primary block lg" disabled={busy}>{busy ? t('pleaseWait') : t('rpEmailGo')}</button>
             </>
           )}
           {state === 'done' && <p className="notice success">{t('rpDone')}</p>}

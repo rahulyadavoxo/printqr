@@ -29,7 +29,8 @@ Deno.serve(async (req) => {
       throw new HttpError(503, 'captcha_not_configured', 'captcha_not_configured')
     }
 
-    const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim()
+    // Only Cloudflare's header: the first x-forwarded-for entry is written by the caller (audit 2026-12-02).
+    const ip = (req.headers.get('cf-connecting-ip') || '').trim()
     const body = new URLSearchParams({ secret, response: token })
     if (ip) body.set('remoteip', ip)
 

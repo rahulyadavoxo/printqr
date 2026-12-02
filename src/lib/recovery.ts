@@ -26,7 +26,61 @@ let recoveryClient: SupabaseClient | null = null
 // Path routes on print.receipto.in (history.replaceState to /reset), #/reset on hash hosts - see router.ts
 const setHash = replaceRoute
 
-const AUTH_LINK_TYPES = new Set(['recovery', 'signup', 'invite', 'magiclink', 'email_change'])
+/* Security audit 2026-12-02 (login CSRF): "type=recovery" in the hash can be written by anyone, so a
+ * crafted link with the attacker's own tokens would sign the visitor into the attacker's account.
+ * - Only recovery links are taken from the hash (sign-up / magic links use PKCE ?code=, same browser only).
+ * - A recovery link signs in straight away only in the browser that asked for it (RESET_ASKED, 24 h).
+ *   Opened anywhere else, the visitor must first type the account's email; a forged link's email is
+ *   the attacker's, which the visitor does not know. */
+const RESET_ASKED = 'pq-reset-asked'
+const RESET_TTL = 24 * 60 * 60 * 1000
+let pending: { tokens: Tokens; email: string } | null = null
+
+function resetAskedHere(): boolean {
+  try {
+    const at = Number(localStorage.getItem(RESET_ASKED) || 0)
+    return at > 0 && Date.now() - at < RESET_TTL
+  } catch {
+    return false
+  }
+}
+
+function tokenEmail(jwt: string): string {
+  try {
+    const b = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(b + '='.repeat((4 - (b.length % 4)) % 4)))
+    return String(claims.email || '').trim().toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+function startSession(tokens: Tokens): Promise<boolean> {
+  sessionPromise = supabase.auth
+    .setSession(tokens)
+    .then(({ error }) => !error)
+    .catch(() => false)
+  return sessionPromise
+}
+
+/** True when a reset link from another browser waits for the account's email (see confirmResetEmail). */
+export function resetNeedsEmail(): boolean {
+  return pending !== null
+}
+
+/** Starts the reset session when the typed email is the link's account. */
+export async function confirmResetEmail(email: string): Promise<boolean> {
+  if (!pending) return false
+  if (!pending.email || email.trim().toLowerCase() !== pending.email) return false
+  const tokens = pending.tokens
+  pending = null
+  return startSession(tokens)
+}
+
+/** Call after the new password is saved. */
+export function clearResetAsked(): void {
+  try { localStorage.removeItem(RESET_ASKED) } catch { /* private mode */ }
+}
 
 export function captureAuthHash(): void {
   const h = window.location.hash
@@ -42,18 +96,15 @@ export function captureAuthHash(): void {
   // Only links Supabase itself emails us (reset password, confirm email, invite) may sign someone in.
   // A link like print.receipto.in/#access_token=... made by someone else (session fixation) is ignored.
   const type = p.get('type') || ''
-  if (access_token && refresh_token && !AUTH_LINK_TYPES.has(type)) {
+  if (access_token && refresh_token && type !== 'recovery') {
     setHash('/login')
     return
   }
   if (access_token && refresh_token) {
     const tokens: Tokens = { access_token, refresh_token }
-    const recovery = p.get('type') === 'recovery'
-    setHash(recovery ? '/reset' : '/dashboard')
-    sessionPromise = supabase.auth
-      .setSession(tokens)
-      .then(({ error }) => !error)
-      .catch(() => false)
+    setHash('/reset')
+    if (resetAskedHere()) void startSession(tokens)
+    else pending = { tokens, email: tokenEmail(access_token) }
     return
   }
   const err = p.get('error_description') || p.get('error')
@@ -79,6 +130,7 @@ export function clearAuthUrlError(): void {
 
 /** Resolves true when there is a session that may set a new password. */
 export async function recoverySessionReady(): Promise<boolean> {
+  if (pending) return false
   if (sessionPromise) return sessionPromise
   const { data } = await supabase.auth.getSession()
   return Boolean(data.session)
@@ -96,6 +148,7 @@ export async function sendResetEmail(email: string, captchaToken?: string | null
       }
     })
   }
+  try { localStorage.setItem(RESET_ASKED, String(Date.now())) } catch { /* private mode */ }
   return recoveryClient.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: PUBLIC_BASE,
     captchaToken: captchaToken || undefined
