@@ -11,8 +11,8 @@ const html = readFileSync(join(dist, 'index.html'), 'utf8')
 writeFileSync(join(dist, '404.html'), html)
 
 const SITE = 'https://print.receipto.in'
-const BRAND = 'Print by Receipto'
-const DEFAULT_TITLE = 'Print by Receipto – Scan, upload, print'
+const BRAND = 'PrintQR'
+const DEFAULT_TITLE = 'PrintQR – Scan, upload, print'
 // Keep in sync with TITLES in src/lib/useRouteMeta.ts and public/sitemap.xml
 const PAGES = {
   '/login': 'Log in or sign up – ' + BRAND,

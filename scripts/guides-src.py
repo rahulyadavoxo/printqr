@@ -271,7 +271,7 @@ def page(title, desc, path, content):
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>{e(title)} – Print by Receipto</title>
+<title>{e(title)} – PrintQR</title>
 <meta name="description" content="{e(desc)}" />
 <link rel="canonical" href="{url}" />
 <meta property="og:title" content="{e(title)}" />
@@ -282,7 +282,7 @@ def page(title, desc, path, content):
 <link rel="stylesheet" href="/guides/guides.css" />
 </head>
 <body>
-<header><div class="in"><a href="/">Print by Receipto</a><nav><a href="/guides/">Guides</a><a href="/login">Shop login</a></nav></div></header>
+<header><div class="in"><a href="/">PrintQR</a><nav><a href="/guides/">Guides</a><a href="/login">Shop login</a></nav></div></header>
 <main>
 {content}
 <div class="cta"><b>Run a print shop or cyber cafe?</b><br />Take files by QR code, show the price up front and give every customer a token. Free to start.<br /><a href="/login">Create your shop page</a></div>

@@ -7,8 +7,8 @@ import { ROUTE_EVENT, SITE_ORIGIN } from './router'
  * Titles stay English on purpose: they are what search engines and link previews show.
  * Upload.tsx may still set a Plus shop's own name as the title after its data loads.
  */
-const BRAND = 'Print by Receipto'
-export const DEFAULT_TITLE = 'Print by Receipto – Scan, upload, print'
+const BRAND = 'PrintQR'
+export const DEFAULT_TITLE = 'PrintQR – Scan, upload, print'
 
 const TITLES: Record<string, string> = {
   '/login': 'Log in or sign up – ' + BRAND,

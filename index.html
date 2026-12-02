@@ -7,7 +7,10 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="alternate icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="application-name" content="PrintQR" />
+    <meta name="apple-mobile-web-app-title" content="PrintQR" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#faf9f6" />
     <!-- CSP: this inline theme script is allowed by its sha256 in script-src. Edit it and the hash must change. -->
@@ -24,21 +27,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-    <title>Print by Receipto – Scan, upload, print</title>
+    <title>PrintQR – Scan, upload, print</title>
     <!-- SEO: canonical + link previews. useRouteMeta (src/lib/useRouteMeta.ts) updates canonical, og:url and the title per route. -->
     <link rel="canonical" href="https://print.receipto.in/" />
+    <!-- Google site name + logo in search results. Not executed, so CSP does not apply. -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"PrintQR","alternateName":["Print by Receipto","PrintQR by Receipto"],"url":"https://print.receipto.in/"},{"@type":"Organization","name":"PrintQR","url":"https://print.receipto.in/","logo":"https://print.receipto.in/icon-512.png"}]}</script>
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Print by Receipto" />
-    <meta property="og:title" content="Print by Receipto – Scan, upload, print" />
+    <meta property="og:site_name" content="PrintQR" />
+    <meta property="og:title" content="PrintQR – Scan, upload, print" />
     <meta property="og:description" content="Customers scan a QR at the cyber cafe counter, upload PDFs or photos, see the price and get a token number." />
     <meta property="og:url" content="https://print.receipto.in/" />
     <meta property="og:image" content="https://print.receipto.in/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Print by Receipto logo" />
+    <meta property="og:image:alt" content="PrintQR logo" />
     <meta property="og:locale" content="en_IN" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Print by Receipto – Scan, upload, print" />
+    <meta name="twitter:title" content="PrintQR – Scan, upload, print" />
     <meta name="twitter:description" content="Customers scan a QR at the cyber cafe counter, upload PDFs or photos, see the price and get a token number." />
     <meta name="twitter:image" content="https://print.receipto.in/og.png" />
   </head>
