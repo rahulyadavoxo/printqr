@@ -11,6 +11,15 @@ import { startPwa } from './lib/pwa'
 import { IN_APP } from './lib/app'
 import { startErrorReports } from './lib/errorReport'
 
+// Anti-clickjacking: GitHub Pages can't send X-Frame-Options / frame-ancestors (meta CSP ignores it),
+// so if another site puts PrintQR in an iframe, break out to the top window and render nothing inside the frame.
+const FRAMED = (() => { try { return window.top !== window.self } catch { return true } })()
+if (FRAMED) {
+  try { window.top!.location.href = window.location.href } catch { /* cross-origin top: just stay blank */ }
+  document.documentElement.style.display = 'none'
+  throw new Error('PrintQR cannot run inside a frame')
+}
+
 // Must run before the router reads the URL (Supabase puts auth tokens in the hash).
 captureAuthHash()
 // Old #/x?y links -> /x?y on print.receipto.in (and /x -> #/x on hash hosts). See lib/router.ts.
