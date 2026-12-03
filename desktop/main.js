@@ -147,14 +147,44 @@ function sumatraPath() {
 // ignore Sumatra's "monochrome" hint. So images are shrunk to A4 at 300 dpi and, for B/W jobs, turned
 // grey here before they reach the printer. Returns the buffer to print and its extension.
 const MAX_SIDE = 3508 // A4 long side at 300 dpi
+// Some drivers (Epson L-series seen 2026-12-03) push a blank page when Sumatra prints a picture file,
+// while PDFs print fine. So every JPG/PNG/BMP is put on an A4 PDF page here (turned with the picture,
+// small margin), greyed for B/W jobs and shrunk to 300 dpi first. Returns the buffer to print and its extension.
+function jpegPdf(jpeg, w, h) {
+  const land = w > h
+  const pw = land ? 842 : 595
+  const ph = land ? 595 : 842
+  const m = 14
+  const k = Math.min((pw - 2 * m) / w, (ph - 2 * m) / h)
+  const dw = +(w * k).toFixed(2)
+  const dh = +(h * k).toFixed(2)
+  const x = +((pw - dw) / 2).toFixed(2)
+  const y = +((ph - dh) / 2).toFixed(2)
+  const content = `q ${dw} 0 0 ${dh} ${x} ${y} cm /Im0 Do Q`
+  const parts = []
+  const offs = []
+  let len = 0
+  const push = (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(b, 'latin1'); parts.push(buf); len += buf.length }
+  push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
+  const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); for (const b of body) push(b); push('\nendobj\n') }
+  obj(1, ['<< /Type /Catalog /Pages 2 0 R >>'])
+  obj(2, ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'])
+  obj(3, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`])
+  obj(4, [`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream'])
+  obj(5, [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`])
+  const xref = len
+  let x2 = 'xref\n0 6\n0000000000 65535 f \n'
+  for (let n = 1; n <= 5; n++) x2 += String(offs[n]).padStart(10, '0') + ' 00000 n \n'
+  push(x2 + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  return Buffer.concat(parts)
+}
+
 function prepareImage(buf, ext, color) {
   if (!['jpg', 'jpeg', 'png', 'bmp'].includes(ext)) return { buf, ext }
   let img = nativeImage.createFromBuffer(buf)
   if (img.isEmpty()) return { buf, ext }
   const { width, height } = img.getSize()
-  const big = Math.max(width, height) > MAX_SIDE
-  if (!big && color) return { buf, ext }
-  if (big) {
+  if (Math.max(width, height) > MAX_SIDE) {
     const k = MAX_SIDE / Math.max(width, height)
     img = img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' })
   }
@@ -167,7 +197,8 @@ function prepareImage(buf, ext, color) {
     }
     img = nativeImage.createFromBitmap(px, { width: size.width, height: size.height })
   }
-  return { buf: img.toJPEG(92), ext: 'jpg' }
+  const size = img.getSize()
+  return { buf: jpegPdf(img.toJPEG(92), size.width, size.height), ext: 'pdf' }
 }
 
 function setupPrinting() {
@@ -207,7 +238,7 @@ function setupPrinting() {
         monochrome: !job.color,
         side: job.duplex ? 'duplex' : 'simplex',
         // Passport / ID card sheets keep their exact size; other files shrink to fit the page.
-        scale: job.kind === 'passport' || job.kind === 'idcard' ? 'noscale' : ext === 'pdf' ? 'shrink' : 'fit'
+        scale: job.kind === 'passport' || job.kind === 'idcard' ? 'noscale' : out.ext === 'pdf' ? 'shrink' : 'fit'
       }
       if (typeof job.printer === 'string' && job.printer.trim()) opts.printer = job.printer.trim()
       if (ext === 'pdf' && typeof job.pages === 'string' && /^[0-9][0-9,\- ]*$/.test(job.pages.trim())) {
