@@ -3659,3 +3659,4 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .rz-actions .btn { flex: 1 1 160px; }
 .rz-out { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--c-brand-50); border: 1px solid var(--c-brand-100); }
 .rz-out-tx { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+.rz-fmt .seg { margin: 0; }

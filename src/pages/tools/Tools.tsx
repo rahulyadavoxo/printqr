@@ -57,12 +57,16 @@ function loadImg(file: File): Promise<HTMLImageElement> {
   })
 }
 
-const toBlob = (c: HTMLCanvasElement, q: number) =>
-  new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error('encode'))), 'image/jpeg', q))
+export type Fmt = 'jpg' | 'jpeg' | 'png' | 'webp' | 'pdf'
+export const FORMATS: { id: Fmt; label: string }[] = [
+  { id: 'jpg', label: 'JPG' }, { id: 'jpeg', label: 'JPEG' }, { id: 'png', label: 'PNG' }, { id: 'webp', label: 'WEBP' }, { id: 'pdf', label: 'PDF' }
+]
+
+const toBlob = (c: HTMLCanvasElement, type: string, q?: number) =>
+  new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error('encode'))), type, q))
 
 /** Writes the DPI into the JFIF header (canvas JPEGs carry 1:1 aspect only). */
-async function withDpi(b: Blob, dpi: number): Promise<Uint8Array> {
-  const u = new Uint8Array(await b.arrayBuffer())
+function jfifDpi(u: Uint8Array, dpi: number): Uint8Array {
   // FFD8 FFE0 len(2) 'JFIF\0' ver(2) units(1) xd(2) yd(2)
   if (u[2] === 0xff && u[3] === 0xe0 && u[6] === 0x4a && u[7] === 0x46 && u[8] === 0x49 && u[9] === 0x46) {
     u[13] = 1
@@ -73,7 +77,7 @@ async function withDpi(b: Blob, dpi: number): Promise<Uint8Array> {
 }
 
 /** Grows a JPEG to at least `bytes` with comment segments (forms check KB; the picture is unchanged). */
-function padTo(u: Uint8Array, bytes: number): Uint8Array {
+function padJpeg(u: Uint8Array, bytes: number): Uint8Array {
   let need = bytes - u.length
   if (need <= 0) return u
   const segs: Uint8Array[] = []
@@ -94,30 +98,119 @@ function padTo(u: Uint8Array, bytes: number): Uint8Array {
   return out
 }
 
-type Out = { blob: Blob; url: string; kb: number; q: number; padded: boolean; big: boolean }
+let crcT: Uint32Array | null = null
+function crc32(b: Uint8Array): number {
+  if (!crcT) {
+    crcT = new Uint32Array(256)
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0 }
+  }
+  let c = 0xffffffff
+  for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
 
-/** Largest quality that fits under max KB; padded up to min KB when the picture is too small. */
-async function encode(c: HTMLCanvasElement, minKB: number, maxKB: number, dpi: number): Promise<Out> {
+/** PNG: pHYs chunk for the DPI, and a text chunk to reach min KB. Both go right after IHDR. */
+function pngFix(u: Uint8Array, dpi: number, bytes: number): Uint8Array {
+  const chunk = (type: string, data: Uint8Array) => {
+    const c = new Uint8Array(12 + data.length)
+    const v = new DataView(c.buffer)
+    v.setUint32(0, data.length)
+    for (let i = 0; i < 4; i++) c[4 + i] = type.charCodeAt(i)
+    c.set(data, 8)
+    v.setUint32(8 + data.length, crc32(c.subarray(4, 8 + data.length)))
+    return c
+  }
+  const ppm = Math.round(dpi / 0.0254)
+  const phys = new Uint8Array(9); const pv = new DataView(phys.buffer)
+  pv.setUint32(0, ppm); pv.setUint32(4, ppm); phys[8] = 1
+  const parts = [chunk('pHYs', phys)]
+  const need = bytes - u.length - parts[0].length
+  if (need > 0) {
+    const txt = new Uint8Array(Math.max(8, need - 12)).fill(0x20)
+    txt.set([0x43, 0x6f, 0x6d, 0x6d, 0x65, 0x6e, 0x74, 0]) // "Comment\0"
+    parts.push(chunk('tEXt', txt))
+  }
+  const at = 8 + 25 // signature + IHDR chunk
+  const extra = parts.reduce((a, p) => a + p.length, 0)
+  const out = new Uint8Array(u.length + extra)
+  out.set(u.subarray(0, at), 0)
+  let o = at
+  for (const p of parts) { out.set(p, o); o += p.length }
+  out.set(u.subarray(at), o)
+  return out
+}
+
+/** One page PDF, page size = picture size at the DPI, the JPEG embedded as is (DCTDecode). */
+function jpegPdf(jpg: Uint8Array, w: number, h: number, dpi: number): Uint8Array {
+  const pw = ((w / dpi) * 72).toFixed(2), ph = ((h / dpi) * 72).toFixed(2)
+  const enc = new TextEncoder()
+  const chunks: Uint8Array[] = []
+  const offs: number[] = []
+  let len = 0
+  const put = (x: string | Uint8Array) => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); len += b.length }
+  const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`
+  put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
+  const obj = (n: number, body: () => void) => { offs[n] = len; put(`${n} 0 obj\n`); body(); put('\nendobj\n') }
+  obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'))
+  obj(2, () => put('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'))
+  obj(3, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`))
+  obj(4, () => { put(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); put(jpg); put('\nendstream') })
+  obj(5, () => put(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`))
+  const xref = len
+  put(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => `${String(offs[n]).padStart(10, '0')} 00000 n \n`).join('')}`)
+  put(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  const out = new Uint8Array(len)
+  let o = 0
+  for (const c of chunks) { out.set(c, o); o += c.length }
+  return out
+}
+
+/** Largest quality whose file is at most maxBytes (or the smallest it can do, flagged big). */
+async function fitQuality(c: HTMLCanvasElement, type: string, maxBytes: number): Promise<{ b: Blob; big: boolean }> {
+  const top = await toBlob(c, type, 0.97)
+  if (top.size <= maxBytes) return { b: top, big: false }
+  let lo = 0.05, hi = 0.97, best: Blob | null = null
+  for (let i = 0; i < 9; i++) {
+    const q = (lo + hi) / 2
+    const b = await toBlob(c, type, q)
+    if (b.size <= maxBytes) { best = b; lo = q } else hi = q
+  }
+  if (best) return { b: best, big: false }
+  return { b: await toBlob(c, type, 0.05), big: true }
+}
+
+type Out = { blob: Blob; url: string; kb: number; big: boolean; small: boolean; fmt: Fmt }
+
+const PDF_OVERHEAD = 900
+
+/** Makes the file in the chosen format inside min..max KB where the format allows it. */
+async function encode(c: HTMLCanvasElement, minKB: number, maxKB: number, dpi: number, fmt: Fmt): Promise<Out> {
   const max = maxKB * 1024
   const min = minKB * 1024
-  let lo = 0.05, hi = 0.97
-  let best: Blob | null = null, bestQ = lo
-  const top = await toBlob(c, hi)
-  if (top.size <= max) { best = top; bestQ = hi } else {
-    for (let i = 0; i < 9; i++) {
-      const q = (lo + hi) / 2
-      const b = await toBlob(c, q)
-      if (b.size <= max) { best = b; bestQ = q; lo = q } else hi = q
-    }
-  }
-  const big = !best
-  if (!best) { best = await toBlob(c, 0.05); bestQ = 0.05 }
-  let u = await withDpi(best, dpi)
   // Stay a little inside the range so the form's own KB rounding never rejects it.
-  const padded = u.length < min
-  if (padded) u = padTo(u, Math.min(max - 256, min + 512))
-  const blob = new Blob([u], { type: 'image/jpeg' })
-  return { blob, url: URL.createObjectURL(blob), kb: blob.size / 1024, q: bestQ, padded, big }
+  const padGoal = Math.min(max - 256, min + 512)
+  let u: Uint8Array, type: string, big = false
+  if (fmt === 'png') {
+    const b = await toBlob(c, 'image/png')
+    big = b.size > max
+    u = pngFix(new Uint8Array(await b.arrayBuffer()), dpi, b.size < min ? padGoal : 0)
+    type = 'image/png'
+  } else if (fmt === 'webp') {
+    const r = await fitQuality(c, 'image/webp', max)
+    if (r.b.type !== 'image/webp') throw new Error('webp')
+    big = r.big
+    u = new Uint8Array(await r.b.arrayBuffer())
+    type = 'image/webp'
+  } else {
+    const isPdf = fmt === 'pdf'
+    const r = await fitQuality(c, 'image/jpeg', isPdf ? max - PDF_OVERHEAD : max)
+    big = r.big
+    u = jfifDpi(new Uint8Array(await r.b.arrayBuffer()), dpi)
+    if (u.length + (isPdf ? PDF_OVERHEAD : 0) < min) u = padJpeg(u, padGoal - (isPdf ? PDF_OVERHEAD : 0))
+    if (isPdf) { u = jpegPdf(u, c.width, c.height, dpi); type = 'application/pdf' } else type = 'image/jpeg'
+  }
+  const blob = new Blob([u], { type })
+  return { blob, url: URL.createObjectURL(blob), kb: blob.size / 1024, big: big || blob.size > max, small: blob.size < min, fmt }
 }
 
 /* ------------------------------------------------------------------ Resizer */
@@ -132,6 +225,7 @@ function Resizer({ onBack }: { onBack: () => void }) {
   const [max, setMax] = useState(preset.max)
   const [mode, setMode] = useState<'crop' | 'fit'>('crop')
   const [clean, setClean] = useState(false)
+  const [fmt, setFmt] = useState<Fmt>('jpg')
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [zoom, setZoom] = useState(1)
   const [off, setOff] = useState({ x: 0, y: 0 })
@@ -202,10 +296,10 @@ function Resizer({ onBack }: { onBack: () => void }) {
   const make = async () => {
     if (!canvas.current || !ok) return
     setBusy(true)
-    try { setOut(await encode(canvas.current, min, max, preset.dpi)) } catch { setErr(t('rzBadFile')) } finally { setBusy(false) }
+    try { setOut(await encode(canvas.current, min, max, preset.dpi, fmt)) } catch (e) { setErr(t((e as Error)?.message === 'webp' ? 'rzNoWebp' : 'rzBadFile')) } finally { setBusy(false) }
   }
 
-  const save = () => out && download(out.blob, `${pid}-${w}x${h}.jpg`)
+  const save = () => out && download(out.blob, `${pid}-${w}x${h}.${out.fmt}`)
 
   const down = (e: RPointerEvent<HTMLCanvasElement>) => {
     if (!geo) return
@@ -244,6 +338,16 @@ function Resizer({ onBack }: { onBack: () => void }) {
           <label className="field"><span>{t('rzMinKb')}</span><input type="number" inputMode="numeric" value={min} onChange={(e) => setMin(num(e.target.value))} /></label>
           <label className="field"><span>{t('rzMaxKb')}</span><input type="number" inputMode="numeric" value={max || ''} onChange={(e) => setMax(num(e.target.value))} /></label>
         </div>
+        <div className="field rz-fmt">
+          <span>{t('rzFormat')}</span>
+          <div className="seg" role="radiogroup" aria-label={t('rzFormat')}>
+            {FORMATS.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={fmt === f.id} className={fmt === f.id ? 'on' : ''}
+                onClick={() => { setFmt(f.id); setOut(null) }}>{f.label}</button>
+            ))}
+          </div>
+          {fmt === 'png' && <small className="hint">{t('rzPngNote')}</small>}
+        </div>
         {!ok && <p className="ed-warn" role="alert">{t('rzBadSize')}</p>}
         <p className="hint rz-note">{t('rzCheckNotice')}</p>
       </div>
@@ -281,14 +385,14 @@ function Resizer({ onBack }: { onBack: () => void }) {
             <div className="rz-actions">
               <button type="button" className="btn" onClick={() => gallery.current?.click()}><Icon name="retake" size={18} /> {t('rzChange')}</button>
               <button type="button" className="btn primary" disabled={!ok || busy} onClick={make}>
-                {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="resize" size={18} />} {t('rzMake')}
+                {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="resize" size={18} />} {t('rzMakeFmt', { f: fmt.toUpperCase() })}
               </button>
             </div>
             {out && (
               <div className="rz-out" role="status">
                 <div className="rz-out-tx">
-                  <strong>{w} × {h} px · {out.kb.toFixed(1)} KB</strong>
-                  <small className="muted">{out.big ? t('rzTooBig') : t('rzFits', { min, max })}</small>
+                  <strong>{out.fmt.toUpperCase()} · {w} × {h} px · {out.kb.toFixed(1)} KB</strong>
+                  <small className="muted">{out.big ? t(out.fmt === 'png' ? 'rzPngBig' : 'rzTooBig') : out.small ? t('rzTooSmall') : t('rzFits', { min, max })}</small>
                 </div>
                 <button type="button" className="btn primary" onClick={save}><Icon name="download" size={18} /> {t('rzDownload')}</button>
               </div>
