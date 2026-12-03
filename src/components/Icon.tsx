@@ -97,6 +97,8 @@ const PATHS: Record<string, ReactElement> = {
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
   ban: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8" />,
   flag: <path d="M5 21v-6M5 15s1-1 4-1 5 2 8 2 3-1 3-1V4s-1 1-3 1-5-2-8-2-4 1-4 1v11" />,
+  tools: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />,
+  resize: <path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7" />,
   magic: <path d="M15 4V2M15 10V8M11 6h2M17 6h2M3 21l12-12M18 13v2M17 14h2" />
 }
 

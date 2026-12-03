@@ -424,6 +424,7 @@ export function DashTabSkel({ tab }: { tab: Tab }) {
     case 'rates': return <section aria-busy="true"><Busy /><FormCardSkel fields={4} grid /></section>
     case 'qr': return <QrSkel />
     case 'edit': return <EditorSkel />
+    case 'tools': return <EditorSkel />
     case 'report': return <ReportSkel />
     case 'settings': {
       // Android phone: Settings is the grouped list (SettingsHub); ?s=<section> opens one card

@@ -42,6 +42,8 @@ import { CouponBox, ShopNotices, SupportCard, useNotices, readNotice } from '../
 
 // The document editor is a separate chunk, loaded only when the Edit tab opens.
 const Editor = lazy(() => import('./editor/Editor'))
+// Tools (Resizer and later helpers): own chunk too.
+const Tools = lazy(() => import('./tools/Tools'))
 
 function ShopAvatar({ shop, size }: { shop: Shop; size: number }) {
   const [broken, setBroken] = useState(false)
@@ -1089,6 +1091,11 @@ export default function Dashboard() {
         {tab === 'edit' && (
           <Suspense fallback={<EditorSkel />}>
             <Editor />
+          </Suspense>
+        )}
+        {tab === 'tools' && (
+          <Suspense fallback={<EditorSkel />}>
+            <Tools />
           </Suspense>
         )}
         {tab === 'report' && <Report shop={shop} onUpgrade={goPlan} v2={rich} onQr={() => go('qr')} />}
