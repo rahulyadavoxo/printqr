@@ -143,6 +143,33 @@ function sumatraPath() {
   return undefined
 }
 
+// Big phone photos (12+ MP) come out of many printer drivers as a blank page, and plenty of drivers
+// ignore Sumatra's "monochrome" hint. So images are shrunk to A4 at 300 dpi and, for B/W jobs, turned
+// grey here before they reach the printer. Returns the buffer to print and its extension.
+const MAX_SIDE = 3508 // A4 long side at 300 dpi
+function prepareImage(buf, ext, color) {
+  if (!['jpg', 'jpeg', 'png', 'bmp'].includes(ext)) return { buf, ext }
+  let img = nativeImage.createFromBuffer(buf)
+  if (img.isEmpty()) return { buf, ext }
+  const { width, height } = img.getSize()
+  const big = Math.max(width, height) > MAX_SIDE
+  if (!big && color) return { buf, ext }
+  if (big) {
+    const k = MAX_SIDE / Math.max(width, height)
+    img = img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' })
+  }
+  if (!color) {
+    const size = img.getSize()
+    const px = Buffer.from(img.toBitmap()) // BGRA on Windows
+    for (let i = 0; i < px.length; i += 4) {
+      const y = Math.round(0.114 * px[i] + 0.587 * px[i + 1] + 0.299 * px[i + 2])
+      px[i] = px[i + 1] = px[i + 2] = y
+    }
+    img = nativeImage.createFromBitmap(px, { width: size.width, height: size.height })
+  }
+  return { buf: img.toJPEG(92), ext: 'jpg' }
+}
+
 function setupPrinting() {
   ipcMain.handle('pq:printers', async (e) => {
     if (!trustedSender(e)) return []
@@ -170,8 +197,10 @@ function setupPrinting() {
       if (!res.ok) return { ok: false, error: 'download_failed' }
       const buf = Buffer.from(await res.arrayBuffer())
       if (buf.length === 0 || buf.length > MAX_BYTES) return { ok: false, error: 'download_failed' }
-      tmp = path.join(os.tmpdir(), 'printqr-' + crypto.randomBytes(8).toString('hex') + '.' + ext)
-      fs.writeFileSync(tmp, buf)
+      let out = { buf, ext }
+      try { out = prepareImage(buf, ext, !!job.color) } catch (err) { console.error('image prep failed', err) }
+      tmp = path.join(os.tmpdir(), 'printqr-' + crypto.randomBytes(8).toString('hex') + '.' + out.ext)
+      fs.writeFileSync(tmp, out.buf)
 
       const opts = {
         copies: Math.min(99, Math.max(1, parseInt(job.copies, 10) || 1)),

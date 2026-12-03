@@ -490,7 +490,7 @@ export default function Upload() {
         setProgress({ text: t('idMaking'), pct: 50 })
         let pdf: Blob
         try {
-          pdf = await idcardSheetPdf(idcard.front.card, idcard.back?.card ?? null)
+          pdf = await idcardSheetPdf(idcard.front.card, idcard.back?.card ?? null, idcard.color)
         } catch {
           throw new Error(t('ppReadFail'))
         }

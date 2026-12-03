@@ -301,7 +301,20 @@ const CARD_MARGIN = mm(12)
  * top centre. A side cropped upright (taller than wide) is printed as an upright card (54 x 85.6 mm).
  * The shop prints it at 100% (no scaling), `copies` times.
  */
-export async function idcardSheetPdf(front: HTMLCanvasElement, back: HTMLCanvasElement | null): Promise<Blob> {
+/** Turns a canvas grey in place: many shop printers ignore the "black & white" print setting. */
+export function grayCanvas(c: HTMLCanvasElement) {
+  const g = c.getContext('2d')
+  if (!g) return
+  const d = g.getImageData(0, 0, c.width, c.height)
+  const px = d.data
+  for (let i = 0; i < px.length; i += 4) {
+    const y = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])
+    px[i] = px[i + 1] = px[i + 2] = y
+  }
+  g.putImageData(d, 0, 0)
+}
+
+export async function idcardSheetPdf(front: HTMLCanvasElement, back: HTMLCanvasElement | null, color = true): Promise<Blob> {
   const sides = back ? [front, back] : [front]
   const sizes = sides.map((s) => (s.height > s.width ? { w: CARD_H, h: CARD_W } : { w: CARD_W, h: CARD_H }))
   const { c, g } = canvas(SHEET_W, SHEET_H)
@@ -323,6 +336,7 @@ export async function idcardSheetPdf(front: HTMLCanvasElement, back: HTMLCanvasE
     g.stroke()
     g.restore()
   })
+  if (!color) grayCanvas(c)
   const jpeg = await toJpeg(c, 0.92)
   c.width = c.height = 1
   return buildPdf([{ jpeg, pxW: SHEET_W, pxH: SHEET_H, pageW: A4_W, pageH: A4_H, x: 0, y: 0, w: A4_W, h: A4_H }])
