@@ -1,4 +1,4 @@
-import { ChangeEvent, DragEvent, lazy, ReactElement, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ChangeEvent, CSSProperties, DragEvent, lazy, ReactElement, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DEFAULT_IDCARD_RATE, Rates, supabase, UUID_RE } from '../lib/supabase'
 import { countPdfPages, extractPages, pagesToRange } from '../lib/pdf'
@@ -76,7 +76,8 @@ type Item = {
   lamination: boolean
 }
 
-type Progress = { text: string; pct: number }
+// `to`: where the in-button fill creeps toward while this step runs (an upload has no byte progress).
+type Progress = { text: string; pct: number; to?: number }
 
 type Opts = UploadOpts
 
@@ -166,6 +167,7 @@ export default function Upload() {
   const [name, setName] = useState(savedName)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   // v25: the bot check appears only when the server asks for it (many orders from one network / shop in 10 min).
@@ -528,7 +530,7 @@ export default function Upload() {
       // v18: the 'order ready' notification comes in the language the customer ordered in (ignored if the DB is older).
       void supabase.rpc('set_order_lang', { p_order_id: order.order_id, p_key: order.access_key, p_lang: lang === 'hi' ? 'hi' : 'en' }).then(() => {}, () => {})
       for (let i = 0; i < uploads.length; i++) {
-        setProgress({ text: t('uUploading', { i: i + 1, n: uploads.length }), pct: Math.round((i / uploads.length) * 100) })
+        setProgress({ text: t('uUploading', { i: i + 1, n: uploads.length }), pct: Math.round((i / uploads.length) * 90), to: Math.round(((i + 1) / uploads.length) * 90) })
         const u = uploads[i]
         const { error: upErr } = await supabase.storage.from('uploads').upload(order.paths[i], u.blob, {
           contentType: u.contentType,
@@ -541,7 +543,7 @@ export default function Upload() {
           if (th) await supabase.storage.from('uploads').upload(thumbPath(order.paths[i]), th, { contentType: 'image/jpeg', upsert: false }).then(() => {}, () => {})
         }
       }
-      setProgress({ text: t('uSending'), pct: 100 })
+      setProgress({ text: t('uSending'), pct: 90, to: 99 })
       // v11: the server counts the pages of every uploaded PDF, fixes the price if needed, then queues the order.
       const fin = await supabase.functions.invoke('finalize-order', { body: { order_id: order.order_id, key: order.access_key } })
       if (fin.error) {
@@ -557,6 +559,11 @@ export default function Upload() {
       try { if (fixed) sessionStorage.setItem(`pq_fixed_${order.order_id}`, '1') } catch { /* private mode */ }
       const saved = JSON.parse(localStorage.getItem('pq_orders') || '[]') as unknown[]
       localStorage.setItem('pq_orders', JSON.stringify([{ id: order.order_id, key: order.access_key, shop: shop.name, at: Date.now() }, ...saved].slice(0, 10)))
+      // Send button: short "Sent!" tick before the token page.
+      setProgress({ text: t('uSending'), pct: 100 })
+      setSent(true)
+      try { navigator.vibrate?.([15, 40, 15]) } catch { /* not supported */ }
+      await new Promise((r) => setTimeout(r, 750))
       nav(`/o/${order.order_id}/${order.access_key}`, { replace: true })
     } catch (e) {
       setMsg(te(e))
@@ -944,18 +951,39 @@ export default function Upload() {
           {hasItems && (
             <div className="sticky-bar">
               <div className="sticky-in">
-                {progress && (
-                  <div className="progress-track" role="progressbar" aria-valuenow={progress.pct} aria-valuemin={0} aria-valuemax={100} aria-label={progress.text}>
-                    <div className="progress-fill" style={{ width: `${progress.pct}%` }} />
-                  </div>
-                )}
                 <div className="sticky-row">
                   <div className="sticky-total" aria-live="polite">
                     <span className="sticky-label">{t('total')} · {tn('files_one', 'files_other', uploadCount)}</span>
                     <strong>{rupees(total)}</strong>
                   </div>
-                  <button type="button" className="btn primary lg sticky-cta" onClick={submit} disabled={busy || invalid || (needCheck && !pass)}>
-                    {busy ? <><span className="spinner" aria-hidden="true" />{progress?.text || t('pleaseWait')}</> : <>{t('uSend')} <Icon name="arrow" size={20} /></>}
+                  <button
+                    type="button"
+                    className={`btn primary lg sticky-cta send-cta${busy ? ' sending' : ''}${sent ? ' done' : ''}`}
+                    onClick={submit}
+                    disabled={busy || invalid || (needCheck && !pass)}
+                    aria-busy={busy}
+                  >
+                    {busy && progress && (
+                      <span
+                        key={progress.text}
+                        className="send-fill"
+                        role="progressbar"
+                        aria-valuenow={progress.pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={progress.text}
+                        style={{ '--a': `${progress.pct}%`, '--b': `${progress.to ?? progress.pct}%` } as CSSProperties}
+                      />
+                    )}
+                    <span className="send-lbl send-idle">{t('uSend')} <Icon name="arrow" size={20} /></span>
+                    <span className="send-lbl send-busy" aria-hidden={!busy || sent}>
+                      <span className="send-printer" aria-hidden="true"><span className="sp-top" /><span className="sp-paper" /><span className="sp-body" /></span>
+                      <span className="send-txt">{progress?.text || t('pleaseWait')}</span>
+                    </span>
+                    <span className="send-lbl send-done" aria-hidden={!sent}>
+                      <svg className="send-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" /></svg>
+                      {t('uSent')}
+                    </span>
                   </button>
                 </div>
               </div>

@@ -463,6 +463,38 @@ input:focus, select:focus { outline: none; border-color: var(--c-brand); box-sha
 .sticky-cta { font-size: 16.5px; }
 .progress-track { height: 6px; background: var(--c-sunken); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
 .progress-fill { height: 100%; background: var(--c-lime); border-radius: 3px; transition: width .3s; }
+/* Send for printing: labels slide, a printer feeds paper, progress fills the button itself at low opacity. */
+.send-cta { position: relative; overflow: hidden; }
+.send-cta.sending:disabled { opacity: 1; cursor: progress; }
+.send-cta.done, .send-cta.done:disabled { background: var(--c-green); border-color: var(--c-green); color: #fff; }
+.send-lbl { display: inline-flex; align-items: center; justify-content: center; gap: 10px; position: relative; z-index: 1; transition: transform .45s cubic-bezier(.6, -.3, .4, 1.3), opacity .3s; white-space: nowrap; }
+.send-busy, .send-done { position: absolute; inset: 0; transform: translateY(64px); opacity: 0; }
+.send-cta.sending .send-idle { transform: translateY(-64px); opacity: 0; }
+.send-cta.sending .send-busy { transform: none; opacity: 1; }
+.send-cta.done .send-busy { transform: translateY(-64px); opacity: 0; }
+.send-cta.done .send-done { transform: none; opacity: 1; }
+.send-txt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.send-fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--b); background: currentColor; opacity: .16; z-index: 0; animation: send-creep 9s cubic-bezier(.1, .7, .3, 1) both; transition: opacity .3s; }
+.send-cta.done .send-fill { opacity: 0; }
+@keyframes send-creep { from { width: var(--a); } to { width: var(--b); } }
+.send-printer { position: relative; width: 34px; height: 26px; flex: none; }
+.sp-body { position: absolute; bottom: 0; left: 0; right: 0; height: 15px; background: currentColor; border-radius: 5px; }
+.sp-body::after { content: ""; position: absolute; right: 5px; top: 5px; width: 4px; height: 4px; border-radius: 50%; background: #0b1210; animation: send-blink .5s infinite; }
+.sp-top { position: absolute; left: 7px; right: 7px; top: 0; height: 9px; background: #dfe6d6; border-radius: 3px 3px 0 0; }
+.sp-paper { position: absolute; left: 9px; right: 9px; top: 11px; height: 0; background: #fff; border-radius: 0 0 2px 2px; z-index: 2; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); animation: send-feed 1.1s ease-in-out infinite; }
+.sp-paper::before { content: ""; position: absolute; left: 2px; right: 2px; top: 3px; height: 1.5px; background: #999; box-shadow: 0 3px #999, 0 6px #999; }
+@keyframes send-feed { 0% { height: 0; } 60% { height: 19px; } 100% { height: 19px; opacity: .2; } }
+@keyframes send-blink { 50% { opacity: .2; } }
+.send-check { width: 24px; height: 24px; flex: none; }
+.send-check path { stroke-dasharray: 30; stroke-dashoffset: 30; }
+.send-cta.done .send-check path { animation: send-draw .45s .1s forwards; }
+@keyframes send-draw { to { stroke-dashoffset: 0; } }
+.send-cta:not(.sending):hover .send-idle svg { transform: translateX(4px); }
+.send-idle svg { transition: transform .3s; }
+@media (prefers-reduced-motion: reduce) {
+  .send-lbl, .send-fill, .sp-paper, .sp-body::after { transition: none; animation: none; }
+  .send-check path { stroke-dashoffset: 0; }
+}
 
 /* ===================================================================
    Customer: status ticket
