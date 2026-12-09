@@ -38,9 +38,8 @@ jobs:
           VITE_ADSENSE_SLOT: ${{ secrets.VITE_ADSENSE_SLOT }}
         run: |
           set -euo pipefail
-          if [ ${#ZIP_PASS} -lt 12 ]; then
-            echo "::error::Add repo secret KEYS_ZIP_PASSWORD (12+ characters) first. The repo is public, so the bundle is never offered unencrypted."
-            exit 1
+          if [ -z "$ZIP_PASS" ]; then
+            echo "::warning::No KEYS_ZIP_PASSWORD: the bundle is NOT encrypted (owner's choice). Download and delete it quickly."
           fi
           d="$RUNNER_TEMP/printqr-keys"
           mkdir -p "$d"
@@ -56,7 +55,11 @@ jobs:
             done
           } > "$d/secrets.txt"
           cd "$RUNNER_TEMP"
-          7z a -t7z -mhe=on -p"$ZIP_PASS" printqr-keys.7z printqr-keys >/dev/null
+          if [ -n "$ZIP_PASS" ]; then
+            7z a -t7z -mhe=on -p"$ZIP_PASS" printqr-keys.7z printqr-keys >/dev/null
+          else
+            7z a -t7z printqr-keys.7z printqr-keys >/dev/null
+          fi
           rm -rf "$d"
           ls -l printqr-keys.7z
 
