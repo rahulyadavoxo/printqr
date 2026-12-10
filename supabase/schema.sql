@@ -7061,7 +7061,8 @@ update public.shops set upi_ids = array[upi_id]
 -- ---------- 1. UPI ID format ----------
 create or replace function public.pq_upi_ok(p text)
 returns boolean language sql immutable set search_path = public as $$
-  select p ~ '^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$'
+  -- Postgres caps {m,n} at 255, so the 256-character limit on the name part is a length check.
+  select p ~ '^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]{1,63}$' and length(split_part(p, '@', 1)) <= 256
 $$;
 
 create or replace function public.shops_upi_guard()
