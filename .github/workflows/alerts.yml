@@ -1,6 +1,6 @@
 # v38: a failed GitHub run (deploy, migrations, Edge Functions, backups, app builds ...) shows up in the
 # Admin panel bell (public.ops_alerts, key gh_<workflow>); the next successful run closes it.
-# The 15-minute health check sends the push notification. Only reads this run's name / result / link:
+# Health check is left out (it opens its own GitHub issue; runs every 6 h). The 15-minute Supabase health check sends the push notification. Only reads this run's name / result / link:
 # no secrets or personal data go into the alert. Never fails other workflows (separate run, always exits 0).
 name: Workflow alerts to Admin bell
 
@@ -16,7 +16,6 @@ on:
       - "CI"
       - "Auto-delete old files (backup)"
       - "Check Supabase Auth email setup"
-      - "Health check"
     types: [completed]
 
 permissions:

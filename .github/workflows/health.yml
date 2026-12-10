@@ -1,6 +1,6 @@
 name: Health check
 
-# Every hour (GitHub may run it a few minutes late). Opens a GitHub issue labelled "alert" when
+# Every 6 hours (the Supabase pg_cron health-check function does the same checks every 15 min; this is the outside watchdog) (GitHub may run it a few minutes late). Opens a GitHub issue labelled "alert" when
 # something is wrong, comments while it lasts, and closes it once it is fixed. You get the issue as a
 # GitHub notification (turn on notifications for this repo in the GitHub app).
 # Checks: website up; Supabase answers; errors logged by Edge Functions (send-email, finalize-order, cleanup,
@@ -9,7 +9,7 @@ name: Health check
 
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '7 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -57,7 +57,7 @@ jobs:
               -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" -H "Content-Type: application/json" \
               -d "{\"p_since_min\": $1}" || echo 000
           }
-          code=$(call 65 now.json)
+          code=$(call 370 now.json)
           if [ "$code" = "404" ]; then echo "::warning::ops_health() missing: run migration v25"; exit 0; fi
           if [ "$code" != "200" ]; then
             scripts/gh-alert.sh open "Backend not responding (Supabase)" "ops_health answered HTTP $code. Check https://status.supabase.com and the Supabase dashboard (project paused? over a limit?)."
@@ -65,22 +65,22 @@ jobs:
           fi
           scripts/gh-alert.sh close "Backend not responding (Supabase)"
 
-          # 1. Errors from Edge Functions in the last 65 minutes
+          # 1. Errors from Edge Functions in the last 6 hours
           errs=$(jq '[.events[] | select(.level == "error") | .n] | add // 0' now.json)
           if [ "$errs" -gt 0 ]; then
-            body=$(jq -r '"Errors in the last 65 minutes:\n\n" + ([.events[] | "- **\(.source)** (\(.level), \(.n)x): \(.last)"] | join("\n")) + "\n\nSee Supabase -> Edge Functions -> (function) -> Logs for details."' now.json)
+            body=$(jq -r '"Errors in the last 6 hours:\n\n" + ([.events[] | "- **\(.source)** (\(.level), \(.n)x): \(.last)"] | join("\n")) + "\n\nSee Supabase -> Edge Functions -> (function) -> Logs for details."' now.json)
             scripts/gh-alert.sh open "Errors in Edge Functions" "$body"
           else
             code2=$(call 180 calm.json)
             calm=$(jq '[.events[]? | select(.level == "error") | .n] | add // 0' calm.json 2>/dev/null || echo 1)
             if [ "$code2" = "200" ] && [ "$calm" -eq 0 ]; then scripts/gh-alert.sh close "Errors in Edge Functions" "No errors for 3 hours."; fi
           fi
-          echo "Edge Function errors (65 min): $errs"
+          echo "Edge Function errors (6 h): $errs"
 
           # 2. Failed scheduled jobs (pg_cron: cleanup, shop hours, purge)
           cron=$(jq '.cron_failed' now.json)
           if [ "$cron" -gt 0 ]; then
-            scripts/gh-alert.sh open "Scheduled jobs failing (pg_cron)" "$cron pg_cron run(s) failed in the last 65 minutes. Supabase -> Integrations -> Cron -> History."
+            scripts/gh-alert.sh open "Scheduled jobs failing (pg_cron)" "$cron pg_cron run(s) failed in the last 6 hours. Supabase -> Integrations -> Cron -> History."
           else
             scripts/gh-alert.sh close "Scheduled jobs failing (pg_cron)"
           fi
