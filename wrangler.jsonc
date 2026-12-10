@@ -1,0 +1,10 @@
+// Cloudflare Workers Builds config: serves the built Vite app (dist/) as static assets.
+// Build command (dashboard): npm run build   Deploy command: npx wrangler deploy
+{
+  "name": "printqr",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
