@@ -851,3 +851,91 @@ export function AdminRoles({ onMsg }: { onMsg: Msg }) {
     </>
   )
 }
+
+/* ============ v53: App versions ============
+   Every Android / Windows app device seen lately, newest first, compared with the latest release on
+   rahulyadavoxo/printqr-releases. Apps from before v53 don't report, so they come from the login
+   session instead: Windows still shows its version, old Android apps show as "Old app". */
+type AppRow = {
+  owner_id: string; shop_id: string | null; shop: string | null; email: string | null; phone: string | null
+  platform: 'android' | 'windows'; version: string | null; last_seen: string; source: 'app' | 'session'
+}
+const RELEASES_API = 'https://api.github.com/repos/rahulyadavoxo/printqr-releases/releases/latest'
+function verCmp(a: string, b: string): number {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d }
+  return 0
+}
+
+export function AdminApps({ onMsg }: { onMsg: Msg }) {
+  const { t, tn, teRaw } = useI18n()
+  const dt = useDT()
+  const [rows, setRows] = useState<AppRow[] | null>(null)
+  const [latest, setLatest] = useState<string | null>(null)
+  const [show, setShow] = useState<'old' | 'all'>('old')
+  const [plat, setPlat] = useState<'' | 'android' | 'windows'>('')
+  useEffect(() => {
+    supabase.rpc('admin_app_versions', { p_days: 60 }).then(({ data, error }) => {
+      if (error) { onMsg({ text: teRaw(error), error: true }); setRows([]); return }
+      setRows((data || []) as AppRow[])
+    })
+    fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { tag_name?: string } | null) => {
+        const v = (j?.tag_name || '').match(/(\d+\.\d+\.\d+)/)?.[1]
+        if (v) setLatest(v)
+      })
+      .catch(() => { /* latest unknown: rows still show */ })
+  }, [onMsg, teRaw])
+  const isOld = (r: AppRow) => !r.version || (latest ? verCmp(r.version, latest) < 0 : false)
+  const list = useMemo(() => (rows || [])
+    .filter((r) => !plat || r.platform === plat)
+    .filter((r) => show === 'all' || isOld(r)), [rows, plat, show, latest]) // eslint-disable-line react-hooks/exhaustive-deps
+  const all = rows || []
+  const oldN = all.filter(isOld).length
+  return (
+    <>
+      <h2 className="admin-sec adm-tab-h">{t('adxApps')}</h2>
+      <p className="small muted">{latest ? t('adxAppsLatest', { v: latest }) : t('adxAppsLatestNa')} {t('adxAppsHint')}</p>
+      {rows && (
+        <p className="small"><b>{tn('adxAppsOld1', 'adxAppsOldN', oldN)}</b> · {tn('adxAppsDev1', 'adxAppsDevN', all.length)}</p>
+      )}
+      <div className="seg" role="group" aria-label={t('adxApps')}>
+        {(['old', 'all'] as const).map((k) => (
+          <button type="button" key={k} className={show === k ? 'on' : ''} aria-pressed={show === k} onClick={() => setShow(k)}>
+            {k === 'old' ? t('adxAppsShowOld') : t('adxAppsShowAll')}
+          </button>
+        ))}
+      </div>
+      <div className="seg" role="group" aria-label={t('adxAppsPlatform')}>
+        {(['', 'android', 'windows'] as const).map((k) => (
+          <button type="button" key={k || 'any'} className={plat === k ? 'on' : ''} aria-pressed={plat === k} onClick={() => setPlat(k)}>
+            {k === '' ? t('adxAppsAny') : k === 'android' ? 'Android' : 'Windows'}
+          </button>
+        ))}
+      </div>
+      {!rows ? <SkelList /> : list.length === 0 ? <p className="muted">{show === 'old' ? t('adxAppsNoneOld') : t('adxAppsNone')}</p> : (
+        <div className="admin-list">
+          {list.map((r, i) => {
+            const old = isOld(r)
+            return (
+              <div className="card admin-item" key={r.owner_id + r.platform + (r.version || '') + i}>
+                <div className="admin-item-top">
+                  <b className="admin-ellipsis">{r.shop || r.email || r.phone || t('adxAppsNoShop')}</b>
+                  <span className={'admin-tag' + (old ? ' bad' : ' pro')}>
+                    {r.version ? 'v' + r.version : t('adxAppsOldApp')}
+                  </span>
+                </div>
+                <div className="small muted">
+                  {r.platform === 'android' ? 'Android' : 'Windows'} · {t('adxLastSeen', { d: dt(r.last_seen) })}
+                  {r.shop && (r.email || r.phone) ? ` · ${r.email || r.phone}` : ''}
+                  {old ? ` · ${t('adxAppsNeedsUpdate')}` : ''}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </>
+  )
+}

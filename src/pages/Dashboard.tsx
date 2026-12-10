@@ -1,4 +1,4 @@
-import { accountPhone, nativeBridge, IN_APP, ON_ANDROID } from '../lib/app'
+import { accountPhone, nativeBridge, IN_APP, ON_ANDROID, reportAppVersion } from '../lib/app'
 import { setTopColor } from '../lib/theme'
 import BarStory from '../components/BarStory'
 import { AppDownloadBanner } from '../components/AppDownload'
@@ -715,6 +715,8 @@ export default function Dashboard() {
     if (!session) nav('/login', { replace: true })
     else void loadShop()
   }, [session, loading, nav, loadShop])
+  // v53: Android / Windows app reports its version (Admin -> App versions). Web reports nothing.
+  useEffect(() => { if (session) void reportAppVersion() }, [session])
 
   // Coming back online after a failed load: try again by itself.
   useEffect(() => {

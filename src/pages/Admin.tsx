@@ -5,7 +5,7 @@ import { routeHref } from '../lib/router'
 import { useSession } from '../lib/useSession'
 import { Key, useI18n } from '../lib/i18n'
 import { ADMIN_TABS, ADMIN_TAB_KEYS, AdminShell, SUPPORT_TABS, type AdminTab } from '../components/AdminShell'
-import { AdminCoupons, AdminErrors, AdminGrowth, AdminReach, AdminShopView, AdminSupport, BackupCard, recordAdminDevice } from './AdminTools'
+import { AdminApps, AdminCoupons, AdminErrors, AdminGrowth, AdminReach, AdminShopView, AdminSupport, BackupCard, recordAdminDevice } from './AdminTools'
 import { callFn } from '../lib/billing'
 import { AdminOrders, AdminPayments, AdminSettings, AdminSpam, AdminUsers, fmtBytes, fmtDate, type SaveSlot } from './AdminTabs'
 import { AdminSkelBody, AdminSkeleton, SkelList, SkelLog, SkelStats } from '../components/Skeletons'
@@ -471,6 +471,7 @@ export default function Admin() {
       {tab === 'reach' && <AdminReach key={refreshKey} onMsg={setMsg} onView={setViewShop} />}
       {tab === 'coupons' && <AdminCoupons key={refreshKey} onMsg={setMsg} />}
       {tab === 'errors' && <AdminErrors key={refreshKey} onMsg={setMsg} />}
+      {tab === 'apps' && <AdminApps key={refreshKey} onMsg={setMsg} />}
       {tab === 'payments' && <AdminPayments key={refreshKey} onMsg={setMsg} />}
       {tab === 'spam' && <AdminSpam key={refreshKey} onMsg={setMsg} onChanged={loadLog} />}
       {tab === 'settings' && <AdminSettings onMsg={setMsg} onSaveSlot={setSaveSlot} />}

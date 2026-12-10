@@ -1,0 +1,7 @@
+# Cloudflare (Workers static assets) response headers.
+# Nobody may put PrintQR inside a frame on another site (clickjacking). main.tsx also breaks out of frames.
+/*
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

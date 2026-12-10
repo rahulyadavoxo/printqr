@@ -9,17 +9,17 @@ import { setTopColor } from '../lib/theme'
    Phone/tablet (< 1024px): app-style bar (back, title, refresh) and a bottom bar like the Dashboard,
    with the less used tabs in a "More" sheet. Shared by the Admin page and its loading skeleton. */
 
-export type AdminTab = 'overview' | 'growth' | 'shops' | 'users' | 'orders' | 'payments' | 'support' | 'reach' | 'coupons' | 'spam' | 'errors' | 'settings' | 'log'
-export const ADMIN_TABS: AdminTab[] = ['overview', 'growth', 'shops', 'users', 'orders', 'payments', 'support', 'reach', 'coupons', 'spam', 'errors', 'settings', 'log']
+export type AdminTab = 'overview' | 'growth' | 'shops' | 'users' | 'orders' | 'payments' | 'support' | 'reach' | 'coupons' | 'spam' | 'errors' | 'apps' | 'settings' | 'log'
+export const ADMIN_TABS: AdminTab[] = ['overview', 'growth', 'shops', 'users', 'orders', 'payments', 'support', 'reach', 'coupons', 'spam', 'errors', 'apps', 'settings', 'log']
 /** v39: what a 'support' admin sees (the SQL functions enforce the same). */
 export const SUPPORT_TABS: AdminTab[] = ['support', 'shops', 'users', 'orders', 'spam', 'errors']
 export const ADMIN_TAB_KEYS: Record<AdminTab, Key> = {
   overview: 'admOverview', growth: 'adxGrowth', shops: 'admShops', users: 'admUsers', orders: 'admOrders', payments: 'admPayments',
-  support: 'adxSupport', reach: 'adxReachTab', coupons: 'adxCoupons', spam: 'admSpam', errors: 'adxErrors', settings: 'admSettings', log: 'admLog'
+  support: 'adxSupport', reach: 'adxReachTab', coupons: 'adxCoupons', spam: 'admSpam', errors: 'adxErrors', apps: 'adxApps', settings: 'admSettings', log: 'admLog'
 }
 const ICONS: Record<AdminTab, string> = {
   overview: 'chart', growth: 'earnings', shops: 'store', users: 'user', orders: 'inbox', payments: 'rupee', support: 'mail', reach: 'bell',
-  coupons: 'ticket', spam: 'shield', errors: 'alert', settings: 'settings', log: 'note'
+  coupons: 'ticket', spam: 'shield', errors: 'alert', apps: 'phone', settings: 'settings', log: 'note'
 }
 /** Bottom bar, left to right (Orders in the centre); the rest live behind More. Support admins: Support first. */
 const BOTTOM_OWNER: AdminTab[] = ['overview', 'shops', 'orders', 'users']

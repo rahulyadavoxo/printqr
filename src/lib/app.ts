@@ -110,3 +110,28 @@ export function accountPhone(u?: { phone?: string | null } | null): string | und
   const d = String(u?.phone || '').replace(/[^\d]/g, '')
   return d ? `+${d}` : undefined
 }
+
+/**
+ * v53: tell the server which app version this device runs (Admin -> App versions), so the owner can see
+ * who still has an old Android / Windows app. Web browsers report nothing. At most once per 6 hours
+ * per device, or right away after an update.
+ */
+export async function reportAppVersion(): Promise<void> {
+  try {
+    const win = typeof navigator !== 'undefined' ? (navigator.userAgent.match(/PrintQR\/(\d+\.\d+\.\d+)/i) || [])[1] : ''
+    const platform = IN_APP ? 'android' : win ? 'windows' : ''
+    const version = IN_APP ? (nativeBridge()?.appVersion?.() || '').trim() : win || ''
+    if (!platform || !/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(version)) return
+    let device = localStorage.getItem('pq-device-id') || ''
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(device)) {
+      device = (crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''))
+      localStorage.setItem('pq-device-id', device)
+    }
+    const mark = platform + ':' + version
+    const last = JSON.parse(localStorage.getItem('pq-ver-reported') || 'null') as { m: string; at: number } | null
+    if (last && last.m === mark && Date.now() - last.at < 6 * 3600 * 1000) return
+    const { supabase } = await import('./supabase')
+    const { error } = await supabase.rpc('report_app_version', { p_device: device, p_platform: platform, p_version: version })
+    if (!error) localStorage.setItem('pq-ver-reported', JSON.stringify({ m: mark, at: Date.now() }))
+  } catch { /* never block the app */ }
+}
