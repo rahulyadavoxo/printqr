@@ -76,15 +76,31 @@ function decodeNames(text: string): string {
     (n) => n.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))))
 }
 
-async function countPages(bytes: Uint8Array): Promise<Count> {
+/** The 2 s CPU limit is for the WHOLE call, not per file: an order with 10+ PDFs used to be killed (546,
+ *  "Server 546 on functions finalize-order", Venus Studio 2026-12-09). So each call has one shared budget:
+ *  pdf-lib may walk at most PARSE_OBJECTS_BUDGET objects in total, and the text scan may read at most
+ *  SCAN_BYTES_BUDGET bytes in total. Files past the budget go on as unverified ('timeout'), like files
+ *  past the wall-clock budget; the shop then checks their pages. */
+const PARSE_OBJECTS_BUDGET = 60_000
+const SCAN_BYTES_BUDGET = 60 * 1024 * 1024
+type Budget = { objects: number; bytes: number }
+
+async function countPages(bytes: Uint8Array, budget: Budget): Promise<Count> {
+  if (budget.bytes + bytes.byteLength > SCAN_BYTES_BUDGET) return { why: 'timeout' }
+  budget.bytes += bytes.byteLength
   const raw = latin1(bytes)
   const text = decodeNames(raw)
   const encrypted = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(text)
   const why = (): Count => ({ why: encrypted ? 'encrypted' : 'unreadable' })
+  const objects = objectCount(text)
   // 1. Whenever it fits the CPU / memory budget, the real parser decides: it walks the page tree from the
   //    document catalog, so forged or hidden /Pages nodes cannot change the count (audit 2026-12-02: the
   //    text scan alone could be fooled into charging for fewer pages than the file prints).
-  if (bytes.byteLength <= MAX_PARSE && objectCount(text) <= MAX_OBJECTS) {
+  if (bytes.byteLength <= MAX_PARSE && objects <= MAX_OBJECTS) {
+    // Over the shared parse budget: the text scan below is NOT trusted alone for files the parser could
+    // read (see the audit note above), so the file goes on as unverified instead.
+    if (budget.objects + objects > PARSE_OBJECTS_BUDGET) return { why: 'timeout' }
+    budget.objects += objects
     try {
       const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false })
       const n = doc.getPageCount()
@@ -99,7 +115,7 @@ async function countPages(bytes: Uint8Array): Promise<Count> {
     if (n > 0 && leafCount(text) <= n) return { pages: n }
   }
   if (bytes.byteLength > MAX_PARSE) return { why: 'too_big' }
-  if (objectCount(text) > MAX_OBJECTS) return { why: 'too_complex' }
+  if (objects > MAX_OBJECTS) return { why: 'too_complex' }
   return why()
 }
 
@@ -263,6 +279,7 @@ Deno.serve(async (req) => {
     }
     // v41: one result per file. Missing files count as 'not_checked' (unverified) in the database.
     const started = Date.now()
+    const budget: Budget = { objects: 0, bytes: 0 }
     const results: Record<string, Count> = {}
     const pdfFile = (f: FileRow) => f.mime === 'application/pdf'
     for (const f of files) {
@@ -277,7 +294,7 @@ Deno.serve(async (req) => {
       }
       const bytes = await download(f.storage_path)
       checkKind(bytes.slice(0, 1024), f.mime)
-      const c = await countPages(bytes)
+      const c = await countPages(bytes, budget)
       // v23: an ID card sheet is priced as one page per copy, so it must really be one page.
       if (f.item_kind === 'idcard' && 'pages' in c && c.pages !== 1) {
         throw new HttpError(422, 'bad_file', 'The ID card sheet must be one page. Please make it again.')
