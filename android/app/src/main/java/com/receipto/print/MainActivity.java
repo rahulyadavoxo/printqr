@@ -380,7 +380,7 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
     // ---------------- In-app update (same system as Dairy Diary) ----------------
     // The newest GitHub release (tag app-vX.Y.Z) carries PrintQR-X.Y.Z.apk. The web code asks
     // checkUpdate(), downloadUpdate(version), installUpdate(); answers arrive via window.__pqUpd.
-    private static final String REPO_PAGE = "https://github.com/rahulyadavoxo/printqr";
+    private static final String REPO_PAGE = "https://github.com/rahulyadavoxo/printqr-releases";
     private static final String UPD_FILE = "pq-update.apk";
     private static final int CONNECT_TIMEOUT_MS = 4000;
     private static final int CONNECT_TRIES = 4;
@@ -426,7 +426,7 @@ public class MainActivity extends Activity implements PaymentResultWithDataListe
             String host = url.getHost().toLowerCase(Locale.ROOT);
             String path = url.getPath();
             if (path.contains("..") || path.toLowerCase(Locale.ROOT).contains("%2e")) return false;
-            if (first) return host.equals("github.com") && path.startsWith("/rahulyadavoxo/printqr/releases/download/");
+            if (first) return host.equals("github.com") && path.startsWith("/rahulyadavoxo/printqr-releases/releases/download/");
             return host.equals("github.com") || host.endsWith(".githubusercontent.com");
         } catch (Exception e) {
             return false;

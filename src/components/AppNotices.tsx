@@ -5,7 +5,7 @@ import { useAppSettings, versionLess } from '../lib/appSettings'
 import { useI18n } from '../lib/i18n'
 import Icon from './Icon'
 
-const RELEASES = 'https://github.com/rahulyadavoxo/printqr/releases/latest'
+const RELEASES = 'https://github.com/rahulyadavoxo/printqr-releases/releases/latest'
 // The announcement banner (web dashboard) can be closed; it stays closed until the admin changes its text.
 const ANN_DISMISS_KEY = 'pq-ann-dismissed'
 function readDismissed(): string {

@@ -178,6 +178,15 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" files/* --clobber
           cp files/*.apk PrintQR.apk
           gh release upload "$GITHUB_REF_NAME" PrintQR.apk --clobber
+      - name: Publish Android to the public releases repo (printqr-releases)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: rahulyadavoxo/printqr-releases
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "PrintQR apps ${GITHUB_REF_NAME#app-v}" --notes "Android (AAB for Play Store, APK for direct install) and Windows installer."
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          cp files/*.apk PrintQR.apk
+          gh release upload "$GITHUB_REF_NAME" PrintQR.apk --clobber
       - name: Tell open apps/sites a new app version is live (Supabase Realtime broadcast)
         env:
           SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -211,4 +220,14 @@ jobs:
           # Windows auto-update (electron-updater reads latest.yml from releases/latest/download)
           gh release upload "$GITHUB_REF_NAME" files/latest.yml files/*.blockmap --clobber
           # Microsoft Store package (for Partner Center upload only)
+          if ls files/*.appx >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" files/*.appx --clobber; fi
+      - name: Publish Windows to the public releases repo (printqr-releases)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: rahulyadavoxo/printqr-releases
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "PrintQR apps ${GITHUB_REF_NAME#app-v}" --notes "Android (AAB for Play Store, APK for direct install) and Windows installer."
+          cp files/*.exe PrintQR-Setup.exe
+          gh release upload "$GITHUB_REF_NAME" files/*.exe PrintQR-Setup.exe --clobber
+          gh release upload "$GITHUB_REF_NAME" files/latest.yml files/*.blockmap --clobber
           if ls files/*.appx >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" files/*.appx --clobber; fi

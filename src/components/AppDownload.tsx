@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useI18n } from '../lib/i18n'
 
 // Fixed-name files on the latest GitHub Release (built by .github/workflows/apps.yml).
-const BASE = 'https://github.com/rahulyadavoxo/printqr/releases/latest/download/'
+const BASE = 'https://github.com/rahulyadavoxo/printqr-releases/releases/latest/download/'
 const FILES = { android: BASE + 'PrintQR.apk', windows: BASE + 'PrintQR-Setup.exe' }
 const HIDE_KEY = 'pq_app_banner_hidden'
 

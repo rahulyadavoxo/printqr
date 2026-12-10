@@ -12,7 +12,7 @@ type DeskUpd = {
   updCheck?: () => Promise<boolean>
   onUpd?: (cb: (d: Omit<UpdState, 'current'>) => void) => () => void
 }
-const SETUP = 'https://github.com/rahulyadavoxo/printqr/releases/latest/download/PrintQR-Setup.exe'
+const SETUP = 'https://github.com/rahulyadavoxo/printqr-releases/releases/latest/download/PrintQR-Setup.exe'
 const LATER_KEY = 'pq_desk_upd_later'
 const LATER_MS = 3 * 60 * 60 * 1000
 
@@ -56,7 +56,7 @@ export default function DesktopUpdate() {
     if (!v) return undefined
     setCur(v)
     let gone = false
-    fetch('https://api.github.com/repos/rahulyadavoxo/printqr/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    fetch('https://api.github.com/repos/rahulyadavoxo/printqr-releases/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { tag_name?: string } | null) => {
         const latest = String(j?.tag_name || '').replace(/^app-v/, '')

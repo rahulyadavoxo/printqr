@@ -55,7 +55,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/rahulyadavoxo/printqr/releases/latest/download"
+        "url": "https://github.com/rahulyadavoxo/printqr-releases/releases/latest/download"
       }
     ],
     "appx": {

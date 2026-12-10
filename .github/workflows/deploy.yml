@@ -1,8 +1,8 @@
-name: Build & deploy to GitHub Pages
+# Retired 2026-12-10: the website is now hosted on Cloudflare Workers (wrangler.jsonc, auto-deploys on push).
+# Kept only for a manual run; it no longer runs on push.
+name: Build & deploy to GitHub Pages (retired)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
