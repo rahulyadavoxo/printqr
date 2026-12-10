@@ -79,7 +79,7 @@ jobs:
             echo "::warning::Could not compute the SMS app hash (the build goes on)"
           fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 20 }
+        with: { node-version: 20, cache: npm }
       - name: Bundle the web app into the APK (assets/www)
         env:
           BASE_PATH: /
