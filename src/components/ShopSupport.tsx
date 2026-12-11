@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { SIGNED_OUT_EVENT } from '../lib/localData'
 import { useI18n } from '../lib/i18n'
 import type { Key } from '../lib/i18n'
 import { nativeBridge } from '../lib/app'
@@ -23,6 +24,14 @@ let noticeLoaded = false
 let noticeTimer = 0
 const noticeSubs = new Set<() => void>()
 const noticeEmit = () => noticeSubs.forEach((f) => f())
+// Signed out (lib/localData): forget the cached messages of that login.
+if (typeof window !== 'undefined') {
+  window.addEventListener(SIGNED_OUT_EVENT, () => {
+    noticeRows = []
+    noticeLoaded = false
+    noticeEmit()
+  })
+}
 export function refreshNotices() {
   supabase.rpc('my_notices').then(({ data, error }) => {
     if (error) return
