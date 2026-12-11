@@ -1,7 +1,8 @@
 // POST { action, ... }  (JWT required; caller must be in public.admins and, while
 // app_settings.admin_mfa_required is on (v36), logged in with the 2-step code: JWT aal = 'aal2')
 // Admin actions that need the service role or Razorpay:
-//   disable_user { user_id } / enable_user { user_id }   -> Supabase Auth ban on/off
+//   disable_user { user_id, code } / enable_user { user_id } -> Supabase Auth ban on/off. Not for admins (remove
+//                                                           the admin first). Disable needs a fresh authenticator code.
 //   delete_user  { user_id, code }                       -> delete the login, its shop (all rows cascade), its files and logo,
 //                                                           and stop its Razorpay subscription. code = a fresh 6-digit code
 //                                                           from the admin's authenticator app, checked here every time.
@@ -35,14 +36,18 @@ async function call(path: string, init: RequestInit = {}): Promise<unknown> {
   return text ? JSON.parse(text) : null
 }
 
-/** v39 admin role. Before the v39 SQL has run there is no role column: every admin is an owner. */
+/** v39 admin role (admins.role is not null since v39). Security audit 2026-12-11: when the role can't be
+ *  read, refuse instead of treating the caller as the Owner. */
 async function adminRole(uid: string): Promise<string> {
+  let rows: { role: string | null }[]
   try {
-    const rows = await db<{ role: string | null }[]>(`admins?user_id=eq.${encodeURIComponent(uid)}&select=role`)
-    return rows[0]?.role || 'owner'
+    rows = await db<{ role: string | null }[]>(`admins?user_id=eq.${encodeURIComponent(uid)}&select=role`)
   } catch {
-    return 'owner'
+    throw new HttpError(503, 'role_unknown', 'Could not check your admin role. Please try again.')
   }
+  const role = rows[0]?.role
+  if (role !== 'owner' && role !== 'admin' && role !== 'support') throw new HttpError(403, 'not_allowed', 'not allowed')
+  return role
 }
 
 async function adminId(req: Request): Promise<string> {
@@ -247,6 +252,11 @@ Deno.serve(async (req) => {
     if (action === 'disable_user' || action === 'enable_user') {
       const uid = id(body.user_id, 'user_id')
       if (uid === admin) throw new HttpError(400, 'self', 'You cannot disable your own login')
+      // Security audit 2026-12-11: an admin login (and so the Owner) can't be disabled here; the Owner removes
+      // the admin first. Disabling also needs a fresh authenticator code, like delete.
+      const isAdm = await db<{ user_id: string }[]>(`admins?user_id=eq.${uid}&select=user_id`)
+      if (isAdm.length) throw new HttpError(400, 'is_admin', 'Remove this admin first, then disable the login')
+      if (action === 'disable_user') await checkCode(req, body.code)
       await call(`/auth/v1/admin/users/${uid}`, {
         method: 'PUT',
         body: JSON.stringify({ ban_duration: action === 'disable_user' ? '876000h' : 'none' })
