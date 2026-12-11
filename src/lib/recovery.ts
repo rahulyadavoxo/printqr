@@ -35,6 +35,12 @@ const setHash = replaceRoute
 const RESET_ASKED = 'pq-reset-asked'
 const RESET_TTL = 24 * 60 * 60 * 1000
 let pending: { tokens: Tokens; email: string } | null = null
+/* Security audit 2026-12-11: /reset may only set a password for a session that came from a reset link
+ * (or a reset code) in this page load. Any other signed-in session (App lock screen, a borrowed PC) gets
+ * "link invalid" instead of a free password change. */
+let recoveryStarted = false
+/** Marker for a Supabase error in the URL; Login shows its own text, never the text from the link. */
+export const AUTH_LINK_ERROR = 'pq-auth-link-error'
 
 function resetAskedHere(): boolean {
   try {
@@ -56,11 +62,40 @@ function tokenEmail(jwt: string): string {
 }
 
 function startSession(tokens: Tokens): Promise<boolean> {
+  recoveryStarted = true
   sessionPromise = supabase.auth
     .setSession(tokens)
     .then(({ error }) => !error)
     .catch(() => false)
   return sessionPromise
+}
+
+/** Call when a reset session starts outside the hash link (PKCE PASSWORD_RECOVERY event, SMS reset code). */
+export function markRecoverySession(): void {
+  recoveryStarted = true
+}
+
+/**
+ * Security audit 2026-12-11: the email inside the link's access token is not proof of anything (anyone can
+ * write a JWT payload; an expired one is simply refreshed with the refresh token). So the tokens are first
+ * tried on a throw-away client that keeps nothing: Supabase itself says whose session it is (setSession
+ * checks the access token with /auth/v1/user, or refreshes it). Returns the server's session and email.
+ */
+async function verifiedSession(tokens: Tokens): Promise<{ tokens: Tokens; email: string } | null> {
+  try {
+    const check = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'printqr-reset-check' }
+    })
+    const { data, error } = await check.auth.setSession(tokens)
+    const s = data.session
+    if (error || !s || !data.user) return null
+    return {
+      tokens: { access_token: s.access_token, refresh_token: s.refresh_token },
+      email: String(data.user.email || '').trim().toLowerCase()
+    }
+  } catch {
+    return null
+  }
 }
 
 /** True when a reset link from another browser waits for the account's email (see confirmResetEmail). */
@@ -71,10 +106,13 @@ export function resetNeedsEmail(): boolean {
 /** Starts the reset session when the typed email is the link's account. */
 export async function confirmResetEmail(email: string): Promise<boolean> {
   if (!pending) return false
-  if (!pending.email || email.trim().toLowerCase() !== pending.email) return false
-  const tokens = pending.tokens
+  const typed = email.trim().toLowerCase()
+  if (!pending.email || typed !== pending.email) return false
+  // The link's own claim matched; now ask Supabase whose session it really is.
+  const real = await verifiedSession(pending.tokens)
+  if (!real || !real.email || real.email !== typed) return false
   pending = null
-  return startSession(tokens)
+  return startSession(real.tokens)
 }
 
 /** Call after the new password is saved. */
@@ -109,7 +147,8 @@ export function captureAuthHash(): void {
   }
   const err = p.get('error_description') || p.get('error')
   if (err) {
-    urlError = err.replace(/\+/g, ' ')
+    // The text in the link is written by whoever made the link: never show it on the real login page.
+    urlError = AUTH_LINK_ERROR
     setHash('/login')
   }
 }
@@ -131,6 +170,7 @@ export function clearAuthUrlError(): void {
 /** Resolves true when there is a session that may set a new password. */
 export async function recoverySessionReady(): Promise<boolean> {
   if (pending) return false
+  if (!recoveryStarted) return false
   if (sessionPromise) return sessionPromise
   const { data } = await supabase.auth.getSession()
   return Boolean(data.session)
