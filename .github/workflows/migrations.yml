@@ -1,7 +1,9 @@
 name: Run Supabase SQL migrations
 
 # Runs SQL files from supabase/migrations on the live database via the Supabase Management API.
-# - On push to main: runs every migration file added or changed in that push, in version order (v2, v3, ... v20, v21).
+# - On push to main: runs every migration file ADDED in that push, in version order (v2, v3, ... v20, v21).
+#   An edited (already shipped) file is NOT run again: old migrations are only safe to repeat in their own era
+#   (re-running v12 after v49 fails). Never fix a shipped migration in place; add a new file instead.
 # - Manually (Actions -> Run Supabase SQL migrations -> Run workflow): give file names, or "all".
 # Every migration file must be safe to run more than once.
 # Logs are public (public repo): only OK / error is printed, never query results.
@@ -65,9 +67,9 @@ jobs:
             fi
           else
             if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE" 2>/dev/null; then
-              list=$(git diff-tree --no-commit-id --name-only --diff-filter=AM -r "$AFTER" -- . | xargs -r -n1 basename)
+              list=$(git diff-tree --no-commit-id --name-only --diff-filter=A -r "$AFTER" -- . | xargs -r -n1 basename)
             else
-              list=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- . | xargs -r -n1 basename)
+              list=$(git diff --name-only --diff-filter=A "$BEFORE" "$AFTER" -- . | xargs -r -n1 basename)
             fi
           fi
           # sort by the vN version number in the file name
