@@ -29,10 +29,12 @@ const setHash = replaceRoute
 /* Security audit 2026-12-02 (login CSRF): "type=recovery" in the hash can be written by anyone, so a
  * crafted link with the attacker's own tokens would sign the visitor into the attacker's account.
  * - Only recovery links are taken from the hash (sign-up / magic links use PKCE ?code=, same browser only).
- * - A recovery link signs in straight away only in the browser that asked for it (RESET_ASKED, 24 h).
- *   Opened anywhere else, the visitor must first type the account's email; a forged link's email is
+ * - A recovery link signs in straight away only in the browser that asked for it (RESET_ASKED, 24 h), and
+ *   only when Supabase says the link's account is the email typed there (audit #2, L1: RESET_ASKED_FOR keeps a
+ *   SHA-256 of it). Otherwise the visitor must first type the account's email; a forged link's email is
  *   the attacker's, which the visitor does not know. */
 const RESET_ASKED = 'pq-reset-asked'
+const RESET_ASKED_FOR = 'pq-reset-asked-for'
 const RESET_TTL = 24 * 60 * 60 * 1000
 let pending: { tokens: Tokens; email: string } | null = null
 /* Security audit 2026-12-11: /reset may only set a password for a session that came from a reset link
@@ -46,6 +48,21 @@ function resetAskedHere(): boolean {
   try {
     const at = Number(localStorage.getItem(RESET_ASKED) || 0)
     return at > 0 && Date.now() - at < RESET_TTL
+  } catch {
+    return false
+  }
+}
+
+async function emailHash(email: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()))
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Is this the email the reset was asked for in this browser? */
+async function askedFor(email: string): Promise<boolean> {
+  try {
+    const want = localStorage.getItem(RESET_ASKED_FOR)
+    return !!want && !!email && want === (await emailHash(email))
   } catch {
     return false
   }
@@ -117,7 +134,10 @@ export async function confirmResetEmail(email: string): Promise<boolean> {
 
 /** Call after the new password is saved. */
 export function clearResetAsked(): void {
-  try { localStorage.removeItem(RESET_ASKED) } catch { /* private mode */ }
+  try {
+    localStorage.removeItem(RESET_ASKED)
+    localStorage.removeItem(RESET_ASKED_FOR)
+  } catch { /* private mode */ }
 }
 
 export function captureAuthHash(): void {
@@ -141,8 +161,18 @@ export function captureAuthHash(): void {
   if (access_token && refresh_token) {
     const tokens: Tokens = { access_token, refresh_token }
     setHash('/reset')
-    if (resetAskedHere()) void startSession(tokens)
-    else pending = { tokens, email: tokenEmail(access_token) }
+    if (resetAskedHere()) {
+      // Asked here: still ask Supabase whose session it is, and sign in only when it is the email typed
+      // here. A link for another account (a forged one) falls back to "type the account's email".
+      recoveryStarted = true
+      sessionPromise = (async () => {
+        const real = await verifiedSession(tokens)
+        if (!real) return false
+        if (real.email && (await askedFor(real.email))) return startSession(real.tokens)
+        pending = { tokens, email: tokenEmail(access_token) }
+        return false
+      })()
+    } else pending = { tokens, email: tokenEmail(access_token) }
     return
   }
   const err = p.get('error_description') || p.get('error')
@@ -188,7 +218,12 @@ export async function sendResetEmail(email: string, captchaToken?: string | null
       }
     })
   }
-  try { localStorage.setItem(RESET_ASKED, String(Date.now())) } catch { /* private mode */ }
+  try {
+    localStorage.setItem(RESET_ASKED, String(Date.now()))
+    localStorage.setItem(RESET_ASKED_FOR, await emailHash(email))
+  } catch { /* private mode, or no crypto.subtle: the link then asks for the email */
+    try { localStorage.removeItem(RESET_ASKED_FOR) } catch { /* private mode */ }
+  }
   return recoveryClient.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: PUBLIC_BASE,
     captchaToken: captchaToken || undefined

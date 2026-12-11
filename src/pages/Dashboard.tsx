@@ -3494,7 +3494,7 @@ function PlanTab({ shop, email, contact, onChanged }: { shop: Shop; email?: stri
     if (code === 'not_deployed' || code === 'missing_env') return t('planNotReady')
     if (code && code.startsWith('coupon_')) {
       const k: Record<string, Key> = { coupon_expired: 'cpExpired', coupon_used_up: 'cpUsedUp', coupon_already: 'cpAlready', coupon_too_many: 'cpTooMany',
-        coupon_not_for_plan: 'cpNotForPlan', coupon_offer_failed: 'cpOfferFail', coupon_tier_higher_than_paid: 'cpTierHigher' }
+        coupon_not_for_plan: 'cpNotForPlan', coupon_offer_failed: 'cpOfferFail', coupon_tier_higher_than_paid: 'cpTierHigher', coupon_tier_lower_than_paid: 'cpTierLower' }
       return t(k[code] || 'cpNotFound')
     }
     return te(e)

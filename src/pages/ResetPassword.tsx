@@ -21,7 +21,8 @@ export default function ResetPassword() {
     if (resetNeedsEmail()) return
     let stop = false
     void recoverySessionReady().then((ok) => {
-      if (!stop) setState(ok ? 'ready' : 'invalid')
+      // A link from this browser for another account than the one asked for waits for the email (recovery.ts).
+      if (!stop) setState(ok ? 'ready' : resetNeedsEmail() ? 'email' : 'invalid')
     })
     return () => {
       stop = true
