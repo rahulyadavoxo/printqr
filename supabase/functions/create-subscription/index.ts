@@ -92,6 +92,14 @@ Deno.serve(async (req) => {
       plan_id = await planId(period, tier)
     }
 
+    // Audit 2026-12-11 (M3): a subscription made with a code must be paid within 30 minutes (the time
+    // coupon_check holds one of the code's uses for it), so an unpaid one cannot be paid weeks later.
+    let expire_by: number | undefined
+    if (coupon) {
+      expire_by = Math.floor(Date.now() / 1000) + 30 * 60
+      if (start_at && start_at - 60 < expire_by) expire_by = start_at - 60
+    }
+
     let sub: { id: string; status: string }
     try {
       sub = await rzp<{ id: string; status: string }>('subscriptions', 'POST', {
@@ -101,6 +109,7 @@ Deno.serve(async (req) => {
         customer_notify: 1,
         ...(start_at ? { start_at } : {}),
         ...(offer_id ? { offer_id } : {}),
+        ...(expire_by ? { expire_by } : {}),
         // No Razorpay customer is created here: email / phone only go in the notes (either may be missing).
         // tier + period always in the notes: periodOf / tierOf read them first (a discounted plan has its own price).
         notes: {

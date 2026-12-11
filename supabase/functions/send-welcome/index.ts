@@ -41,7 +41,10 @@ Deno.serve(async (req) => {
     try { bodyLang = ((await req.json()) as { lang?: unknown }).lang } catch { /* empty body */ }
     const meta = (user as { user_metadata?: Record<string, unknown> }).user_metadata || {}
     const lang = mailLang(bodyLang ?? meta.mail_lang)
-    const first = typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0].slice(0, 40) : ''
+    // Security audit 2026-12-11 (L2): same rule as send-email: anyone can sign up with someone else's email and
+    // any name, so only a plain first name (letters, ' and -) is used. Anything else -> "Hi there".
+    const given = typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0] : ''
+    const first = /^[\p{L}\p{M}'’-]{1,30}$/u.test(given) ? given : ''
     const W = lang === 'hi' ? {
       subject: 'PrintQR में आपका स्वागत है', title: 'PrintQR में आपका स्वागत है', hi: first ? `नमस्ते ${first},` : 'नमस्ते,',
       line: 'आपका दुकान अकाउंट बन गया है। अब ग्राहक बिना किसी ऐप या WhatsApp के, सिर्फ़ QR स्कैन करके प्रिंट के लिए फ़ाइल भेज सकते हैं।',

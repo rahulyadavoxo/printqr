@@ -283,7 +283,13 @@ export async function checkCoupon(shopId: string, code: string): Promise<CouponC
 export async function couponPaid(s: Subscription): Promise<void> {
   if (!subNotes(s).coupon) return
   try {
-    await db('rpc/coupon_paid', { method: 'POST', body: JSON.stringify({ p_sub: s.id }) })
+    const r = await db<{ over_limit?: boolean } | null>('rpc/coupon_paid', { method: 'POST', body: JSON.stringify({ p_sub: s.id }) })
+    // Audit 2026-12-11 (M3): paid after the code was used up (v55): the cycle already paid is kept, but the
+    // discounted subscription does not renew. The admin log has 'coupon_over_limit'.
+    if (r?.over_limit) {
+      await rzp(`subscriptions/${encodeURIComponent(s.id)}/cancel`, 'POST', { cancel_at_cycle_end: 1 })
+      await logOps('coupon-paid', `code used up: subscription ${s.id} stops at the end of its paid cycle`, 'warn')
+    }
   } catch (e) {
     console.error('coupon paid', e)
     await logOps('coupon-paid', e, 'warn')
@@ -323,10 +329,26 @@ export function paidEndMs(shop: ShopRow): number {
   return shop.plan_expires_at ? new Date(shop.plan_expires_at).getTime() - GRACE_DAYS * DAY_MS : 0
 }
 
-/** Whole unused paid days of the plan the shop is on now (rounded down). */
-function unusedDays(shop: ShopRow, now: number): number {
+/**
+ * Whole unused paid days of the plan the shop is on now (rounded down). Audit 2026-12-11 (L3): only days the
+ * shop paid for count, so the end is capped at the paid cycle of its current subscription (paidUntilMs);
+ * days added by a free-days code after that are not turned into credit.
+ */
+function unusedDays(shop: ShopRow, now: number, paidUntilMs: number | null): number {
   if (!isPro(shop)) return 0
-  return Math.max(0, Math.floor((paidEndMs(shop) - now) / DAY_MS))
+  const end = paidUntilMs === null ? paidEndMs(shop) : Math.min(paidEndMs(shop), paidUntilMs)
+  return Math.max(0, Math.floor((end - now) / DAY_MS))
+}
+
+/** End of the paid cycle of a subscription (Razorpay current_end), in ms; null when it can't be read. */
+async function subPaidUntilMs(subId: string): Promise<number | null> {
+  try {
+    const cur = await rzp<Subscription>(`subscriptions/${encodeURIComponent(subId)}`)
+    return cur.current_end ? cur.current_end * 1000 : 0
+  } catch (e) {
+    console.warn('current sub lookup', e)
+    return null
+  }
 }
 
 /** Extra days stored for this subscription (v22 billing_credits), or null when none. */
@@ -413,7 +435,7 @@ export async function activate(s: Subscription, expectShopId?: string): Promise<
 
   let credit = (await storedCredit(s.id)) ?? 0
   if (isNew && running && credit === 0) {
-    const unused = unusedDays(shop, now)
+    const unused = unusedDays(shop, now, await subPaidUntilMs(currentId))
     const oldTier: Tier = shop.plan === 'plus' ? 'plus' : 'pro'
     const basis = (shop.plan_period as Period | null) || period
     const days = oldTier === tier ? unused : Math.floor((unused * PLANS[oldTier][basis].amount) / PLANS[tier][basis].amount)
