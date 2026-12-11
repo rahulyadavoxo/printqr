@@ -139,16 +139,19 @@ function storageHeaders(): Record<string, string> {
 }
 
 /** Real sizes of everything stored in the order's folder (name -> bytes). */
-async function storedSizes(folder: string): Promise<Map<string, number>> {
+async function storedSizes(folder: string, types?: Map<string, string>): Promise<Map<string, number>> {
   const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/storage/v1/object/list/uploads`, {
     method: 'POST',
     headers: storageHeaders(),
     body: JSON.stringify({ prefix: folder, limit: 200, offset: 0, sortBy: { column: 'name', order: 'asc' } })
   })
   if (!r.ok) throw new Error(`storage list ${r.status}`)
-  const rows = (await r.json()) as { name: string; metadata?: { size?: number } | null }[]
+  const rows = (await r.json()) as { name: string; metadata?: { size?: number; mimetype?: string } | null }[]
   const m = new Map<string, number>()
-  for (const x of rows) m.set(`${folder}/${x.name}`, Number(x.metadata?.size) || 0)
+  for (const x of rows) {
+    m.set(`${folder}/${x.name}`, Number(x.metadata?.size) || 0)
+    types?.set(`${folder}/${x.name}`, String(x.metadata?.mimetype || ''))
+  }
   return m
 }
 
@@ -259,8 +262,9 @@ Deno.serve(async (req) => {
     // shows the full photo).
     const folder = files[0].storage_path.split('/').slice(0, 2).join('/')
     let sizes = new Map<string, number>()
+    const types = new Map<string, string>()
     try {
-      sizes = await storedSizes(folder)
+      sizes = await storedSizes(folder, types)
     } catch (e) {
       await logOps('finalize-order', `size check skipped: ${e instanceof Error ? e.message : e}`, 'warn')
     }
@@ -273,8 +277,10 @@ Deno.serve(async (req) => {
         }
       }
       const known = new Set(files.map((f) => f.storage_path))
+      // Security audit 2026-12-11: a preview must also be a JPEG (stored type), not empty, not just small.
       const extra = [...sizes.entries()].filter(([p, n]) =>
-        !known.has(p) && (!p.endsWith('.thumb.jpg') || !known.has(p.slice(0, -'.thumb.jpg'.length)) || n > MAX_THUMB))
+        !known.has(p) && (!p.endsWith('.thumb.jpg') || !known.has(p.slice(0, -'.thumb.jpg'.length)) || n > MAX_THUMB || n <= 0 ||
+          (types.get(p) || '').toLowerCase() !== 'image/jpeg'))
       await removeObjects(extra.map(([p]) => p))
     }
     // v41: one result per file. Missing files count as 'not_checked' (unverified) in the database.

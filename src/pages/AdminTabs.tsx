@@ -72,6 +72,7 @@ export function AdminUsers({ onMsg, owner = true, appOwner = true }: { onMsg: Ms
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [del, setDel] = useState<UserRow | null>(null)
+  const [dis, setDis] = useState<UserRow | null>(null)
   const [sup, setSup] = useState<(UserRow & { role: 'admin' | 'support' }) | null>(null)
 
   const load = useCallback(async (search: string, offset: number) => {
@@ -84,8 +85,8 @@ export function AdminUsers({ onMsg, owner = true, appOwner = true }: { onMsg: Ms
 
   useEffect(() => { load(query, 0) }, [query, load])
 
-  const act = async (u: UserRow, action: 'disable_user' | 'enable_user' | 'send_reset') => {
-    const ask = action === 'disable_user' ? t('admDisableAsk', { email: u.email || '' }) : action === 'send_reset' ? t('admResetAsk', { email: u.email || '' }) : null
+  const act = async (u: UserRow, action: 'enable_user' | 'send_reset') => {
+    const ask = action === 'send_reset' ? t('admResetAsk', { email: u.email || '' }) : null
     if (ask && !await askConfirm(ask)) return
     setBusy(u.user_id)
     onMsg(null)
@@ -126,7 +127,7 @@ export function AdminUsers({ onMsg, owner = true, appOwner = true }: { onMsg: Ms
                   {u.email?.includes('@') && <button type="button" className="btn small soft" disabled={busy === u.user_id} onClick={() => act(u, 'send_reset')}>{t('admSendReset')}</button>}
                   {u.banned
                     ? <button type="button" className="btn small" disabled={busy === u.user_id} onClick={() => act(u, 'enable_user')}>{t('admEnableUser')}</button>
-                    : <button type="button" className="btn small danger-outline" disabled={busy === u.user_id} onClick={() => act(u, 'disable_user')}>{t('admDisableUser')}</button>}
+                    : <button type="button" className="btn small danger-outline" disabled={busy === u.user_id} onClick={() => setDis(u)}>{t('admDisableUser')}</button>}
                   {appOwner && <>
                     <button type="button" className="btn small soft" disabled={busy === u.user_id || u.banned} onClick={() => setSup({ ...u, role: 'admin' })}>{t('admMakeAdmin')}</button>
                     <button type="button" className="btn small soft" disabled={busy === u.user_id || u.banned} onClick={() => setSup({ ...u, role: 'support' })}>{t('admMakeSupport')}</button>
@@ -143,6 +144,11 @@ export function AdminUsers({ onMsg, owner = true, appOwner = true }: { onMsg: Ms
         <CodeDialog action="delete_user" user={del} danger ask={t('admDeleteAsk', { email: del.email || '—' })}
           body={t('admDeleteBody', { shop: del.shop_name || t('admNoShop') })} ok={t('admDeleteUser')} onClose={() => setDel(null)}
           onDone={() => { onMsg({ text: t('admUserDeleted', { email: del.email || '' }) }); setDel(null); load(query, 0); window.dispatchEvent(new Event('pq-shops-changed')) }} />
+      )}
+      {dis && (
+        <CodeDialog action="disable_user" user={dis} danger ask={t('admDisableAsk', { email: dis.email || '' })} body=""
+          ok={t('admDisableUser')} onClose={() => setDis(null)}
+          onDone={() => { onMsg({ text: t('admDone') }); setDis(null); load(query, 0) }} />
       )}
       {sup && (
         <CodeDialog action="make_support" user={sup} extra={{ role: sup.role }}
@@ -767,7 +773,7 @@ function AdminSetHub({ t, s, onOpen }: { t: ReturnType<typeof useI18n>['t']; s?:
 /** Actions that need a fresh 6-digit code from the admin's authenticator app every time (delete a login,
  *  make a login Support, remove an admin). The admin-action function checks the code itself before it changes anything. */
 type CodeDialogProps = {
-  action: 'delete_user' | 'make_support' | 'remove_admin'; user: { user_id: string }; ask: string; body: string; ok: string; danger?: boolean
+  action: 'delete_user' | 'make_support' | 'remove_admin' | 'disable_user'; user: { user_id: string }; ask: string; body: string; ok: string; danger?: boolean
   /** extra fields for the action, e.g. { role: 'admin' } for make_support (v48) */
   extra?: Record<string, unknown>
   onClose: () => void; onDone: () => void
@@ -805,7 +811,7 @@ export function CodeDialog({ action, user, ask, body, ok: okLabel, danger, extra
           <span className={'cf-icon' + (danger ? ' is-danger' : '')} aria-hidden="true"><Icon name={danger ? 'alert' : 'lock'} size={22} /></span>
           <p id="del-user-msg" className="cf-msg">{ask}</p>
         </div>
-        <p className="cf-body">{body}</p>
+        {body && <p className="cf-body">{body}</p>}
         <p className="cf-body">{t('admDeleteCode')}</p>
         <div className="field">
           <OtpInput value={code} onChange={(v) => { setCode(v); if (err) setErr('') }} length={6} disabled={busy} error={!!err && !code}

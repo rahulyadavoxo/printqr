@@ -2,6 +2,61 @@ import { nativeBridge } from './app'
 import { supabase } from './supabase'
 import { removeWebPush, setupWebPush, syncWebPushLang } from './webpush'
 
+/**
+ * Security audit 2026-12-11 (v54): a random secret kept on this device (never cleared at logout). A push token
+ * can only move to another login when the request comes with the same device secret, and this device can
+ * remove its own token later even when the logout's server delete failed (see flushPushOrphans).
+ */
+const DEVICE_SECRET_KEY = 'pq-push-device'
+export function pushDevice(): string {
+  try {
+    let v = localStorage.getItem(DEVICE_SECRET_KEY) || ''
+    if (!/^[0-9a-f]{64}$/.test(v)) {
+      v = Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('')
+      localStorage.setItem(DEVICE_SECRET_KEY, v)
+    }
+    return v
+  } catch {
+    return ''
+  }
+}
+
+// Tokens whose server delete failed at logout: { token, owner }. Removed on the next start (forget_push_token).
+const ORPHANS_KEY = 'pq-push-orphans'
+type Orphan = { token: string; owner: string }
+function readOrphans(): Orphan[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(ORPHANS_KEY) || '[]') as Orphan[]
+    return Array.isArray(v) ? v.filter((o) => o && typeof o.token === 'string' && typeof o.owner === 'string') : []
+  } catch { return [] }
+}
+function writeOrphans(list: Orphan[]) {
+  try {
+    if (list.length) localStorage.setItem(ORPHANS_KEY, JSON.stringify(list.slice(-10)))
+    else localStorage.removeItem(ORPHANS_KEY)
+  } catch { /* ignore */ }
+}
+/** Removes a token from the server for the login that had it; remembered for later when that fails. */
+export async function dropPushToken(token: string): Promise<void> {
+  if (!token) return
+  const owner = (await supabase.auth.getSession().catch(() => null))?.data.session?.user.id || ''
+  const { error } = await supabase.rpc('unregister_push_token', { p_token: token }).then((r) => r, (e) => ({ error: e }))
+  if (error && owner) writeOrphans([...readOrphans().filter((o) => o.token !== token), { token, owner }])
+}
+/** Retry the server delete of tokens a failed logout left behind (needs no login: the device secret proves it). */
+export async function flushPushOrphans(): Promise<void> {
+  const list = readOrphans()
+  if (!list.length) return
+  const device = pushDevice()
+  const left: Orphan[] = []
+  for (const o of list) {
+    const { error } = await supabase.rpc('forget_push_token', { p_token: o.token, p_device: device, p_owner: o.owner })
+      .then((r) => r, (e) => ({ error: e }))
+    if (error) left.push(o)
+  }
+  writeOrphans(left)
+}
+
 /** UI language saved by i18n (printqr-lang); push texts are sent only in this language (v18). */
 export function pushLang(): 'en' | 'hi' {
   try { return localStorage.getItem('printqr-lang') === 'hi' ? 'hi' : 'en' } catch { return 'en' }
@@ -12,7 +67,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pq-lang', () => {
     let token = ''
     try { token = localStorage.getItem('pq-push-token') || '' } catch { /* ignore */ }
-    if (token) void supabase.rpc('register_push_token', { p_token: token, p_platform: 'android', p_lang: pushLang() })
+    if (token) void supabase.rpc('register_push_token', { p_token: token, p_platform: 'android', p_lang: pushLang(), p_device: pushDevice() })
     void syncWebPushLang(pushLang())
   })
 }
@@ -28,7 +83,7 @@ export function setupPush() {
   const register = (token: string) => {
     if (!token) return
     try { localStorage.setItem('pq-push-token', token) } catch { /* ignore */ }
-    void supabase.rpc('register_push_token', { p_token: token, p_platform: 'android', p_lang: pushLang() }).then(({ error }) => {
+    void supabase.rpc('register_push_token', { p_token: token, p_platform: 'android', p_lang: pushLang(), p_device: pushDevice() }).then(({ error }) => {
       try { localStorage.setItem('pq-push-state', error ? 'save: ' + (error.message || error.code || 'error').slice(0, 80) : 'ok') } catch { /* ignore */ }
     })
   }
@@ -51,12 +106,9 @@ async function removeAppPush() {
   let token = ''
   try { token = localStorage.getItem('pq-push-token') || '' } catch { /* ignore */ }
   if (!token) return
-  try {
-    await supabase.rpc('unregister_push_token', { p_token: token })
-    localStorage.removeItem('pq-push-token')
-  } catch {
-    /* ignore */
-  }
+  // Security audit 2026-12-11: the local token goes even when the server delete fails; that one is retried later.
+  try { localStorage.removeItem('pq-push-token') } catch { /* ignore */ }
+  await dropPushToken(token)
 }
 
 /** One-line push state for Settings (app only): ok, or what is stuck. */

@@ -5,7 +5,7 @@ import { googleAvailable, signInWithGoogle } from '../lib/google'
 import { CSSProperties, Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { clearAuthUrlError, peekAuthUrlError, sendResetEmail } from '../lib/recovery'
+import { AUTH_LINK_ERROR, clearAuthUrlError, markRecoverySession, peekAuthUrlError, sendResetEmail } from '../lib/recovery'
 import { Key, useI18n } from '../lib/i18n'
 import { BackLogo, TopBar } from '../components/TopBar'
 import { isCaptchaError } from '../components/Turnstile'
@@ -156,7 +156,8 @@ function LoginPage({ captcha, needCaptcha, setCaptchaReset }: {
   const [cooldown, setCooldown] = useState(0)
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(() => {
     const e = peekAuthUrlError()
-    return e ? { text: e, error: true } : null
+    // A Supabase error in the link (#error_description=...) shows our own text, never the link's.
+    return e ? { text: e === AUTH_LINK_ERROR ? t('linkOld') : e, error: true } : null
   })
   const nav = useNavigate()
   // A 10-digit mobile number typed in the Email / Mobile box (no @ or letters).
@@ -333,6 +334,7 @@ function LoginPage({ captcha, needCaptcha, setCaptchaReset }: {
       if (error) throw error
       if (!data.session) throw new Error(t('phCodeBad'))
       if (phoneKind === 'reset') {
+        markRecoverySession()
         nav('/reset')
       } else {
         offerSavePassword(`+91${mobile}`, password)

@@ -215,7 +215,9 @@ function BarChart({ data, pick, label, money, lang }: { data: Day[]; pick: (d: D
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return ''
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v)
-  return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s
+  // Formula guard (= + - @, and tab / CR which spreadsheets also treat as a formula start).
+  const formula = /^[=+\-@\t\r]/.test(s)
+  return /[",\n\r]/.test(s) || formula ? `"${(formula ? "'" : '') + s.replace(/"/g, '""')}"` : s
 }
 
 export function toCsv(rows: Record<string, unknown>[]): string {

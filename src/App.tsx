@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { isConfigured, supabase } from './lib/supabase'
-import { setAuthUrlError } from './lib/recovery'
+import { markRecoverySession, setAuthUrlError } from './lib/recovery'
+import { clearLocalData } from './lib/localData'
+import { flushPushOrphans } from './lib/push'
 import { useI18n } from './lib/i18n'
 import { TopBar } from './components/TopBar'
 import UpdateGate from './components/UpdateGate'
@@ -37,8 +39,14 @@ export default function App() {
         nav('/login', { replace: true })
       })
     }
+    // Security audit 2026-12-11: retry the push-token deletes a failed logout left behind.
+    void flushPushOrphans().catch(() => undefined)
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') nav('/reset', { replace: true })
+      if (event === 'SIGNED_OUT') clearLocalData()
+      if (event === 'PASSWORD_RECOVERY') {
+        markRecoverySession()
+        nav('/reset', { replace: true })
+      }
     })
     return () => data.subscription.unsubscribe()
   }, [nav])

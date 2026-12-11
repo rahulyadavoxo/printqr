@@ -1,5 +1,6 @@
 /** Web push (browser on Windows / Android): new-order notifications even when the dashboard tab is closed. */
 import { supabase } from './supabase'
+import { dropPushToken, pushDevice } from './push'
 
 const CONFIG = {
   apiKey: 'AIzaSyAoTgYQQqNJiakK9lPfoslOD1L2zxiRssY',
@@ -47,7 +48,7 @@ export async function setupWebPush() {
     const token = await webPushToken(true)
     if (!token) return
     const lang = localStorage.getItem('printqr-lang') === 'hi' ? 'hi' : 'en'
-    const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: 'web', p_lang: lang })
+    const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: 'web', p_lang: lang, p_device: pushDevice() })
     if (!error) localStorage.setItem(KEY, token)
   } catch (e) {
     console.warn('web push', e)
@@ -60,7 +61,7 @@ export async function syncWebPushLang(lang: 'en' | 'hi') {
   try { token = localStorage.getItem(KEY) || '' } catch { /* ignore */ }
   if (!token) return
   try {
-    await supabase.rpc('register_push_token', { p_token: token, p_platform: 'web', p_lang: lang })
+    await supabase.rpc('register_push_token', { p_token: token, p_platform: 'web', p_lang: lang, p_device: pushDevice() })
   } catch { /* ignore */ }
 }
 
@@ -81,8 +82,7 @@ export async function removeWebPush() {
   let token = ''
   try { token = localStorage.getItem(KEY) || '' } catch { /* ignore */ }
   if (!token) return
-  try {
-    await supabase.rpc('unregister_push_token', { p_token: token })
-    localStorage.removeItem(KEY)
-  } catch { /* ignore */ }
+  // Security audit 2026-12-11: the local token goes even when the server delete fails; that one is retried later.
+  try { localStorage.removeItem(KEY) } catch { /* ignore */ }
+  await dropPushToken(token)
 }

@@ -834,6 +834,14 @@ final class DirectPrint {
     }
 
     static final class Http {
+        // Security audit 2026-12-11: an IPP answer (printer attributes, job id) is a few KB. A printer (or anything
+        // on the LAN answering as one) can't make the app hold more than this in memory.
+        static final int MAX_REPLY = 1024 * 1024;
+
+        private static void tooBig(long n) throws IOException {
+            if (n < 0 || n > MAX_REPLY) throw new IOException("printer reply too big");
+        }
+
         static Ipp.Response post(OutputStream rawOut, InputStream in, String host, String path, byte[] head, Body body) throws Exception {
             OutputStream out = new java.io.BufferedOutputStream(rawOut, 65536);
             // Small requests (printer questions) carry a length; print jobs stream in chunks.
@@ -869,16 +877,18 @@ final class DirectPrint {
             if (chunked) {
                 while (true) {
                     String sz = line(in);
-                    int n = Integer.parseInt(sz.split(";")[0].trim(), 16);
+                    long n = Long.parseLong(sz.split(";")[0].trim(), 16);
+                    tooBig(bo.size() + n);
                     if (n == 0) { line(in); break; }
-                    for (int i = 0; i < n; i++) { int b = in.read(); if (b < 0) break; bo.write(b); }
+                    for (long i = 0; i < n; i++) { int b = in.read(); if (b < 0) break; bo.write(b); }
                     line(in);
                 }
             } else if (len >= 0) {
+                tooBig(len);
                 for (int i = 0; i < len; i++) { int b = in.read(); if (b < 0) break; bo.write(b); }
             } else {
                 int b;
-                while ((b = in.read()) >= 0) bo.write(b);
+                while ((b = in.read()) >= 0) { bo.write(b); tooBig(bo.size()); }
             }
             return Ipp.parse(bo.toByteArray());
         }
@@ -894,6 +904,7 @@ final class DirectPrint {
                 if (h.toLowerCase(Locale.ROOT).startsWith("content-length:")) len = Integer.parseInt(h.substring(15).trim());
             }
             if (code != 200 || len < 0) return null;
+            tooBig(len);
             byte[] b = new byte[len];
             for (int i = 0; i < len; i++) { int x = in.read(); if (x < 0) break; b[i] = (byte) x; }
             return Ipp.parse(b);

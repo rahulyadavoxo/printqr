@@ -140,7 +140,8 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then V="${GITHUB_REF_NAME#app-v}"; else V="$IN_NAME"; fi
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.2.3"; exit 1; }
           npm pkg set version="$V"
-      - run: npm install --no-audit --no-fund
+      # desktop/package-lock.json pins every dependency (security audit 2026-12-11).
+      - run: npm ci --no-audit --no-fund
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -190,11 +191,12 @@ jobs:
       - name: Tell open apps/sites a new app version is live (Supabase Realtime broadcast)
         env:
           SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SB_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # v54: private channel, only the service role may send
+          SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           curl -sS -m 15 -X POST "$SB_URL/realtime/v1/api/broadcast" \
             -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" -H "Content-Type: application/json" \
-            -d '{"messages":[{"topic":"pq-releases","event":"app","payload":{}}]}' -w "\nHTTP %{http_code}\n" || true
+            -d '{"messages":[{"topic":"pq-releases","event":"app","payload":{},"private":true}]}' -w "\nHTTP %{http_code}\n" || true
 
   release:
     needs: [release-android, windows]
