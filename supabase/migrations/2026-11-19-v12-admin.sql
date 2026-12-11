@@ -200,7 +200,7 @@ grant execute on function public.admin_recent_log(int) to authenticated;
 
 notify pgrst, 'reload schema';
 
--- ---------- make yourself admin: change the email to your PrintQR login email ----------
-insert into public.admins (user_id)
-select id from auth.users where lower(email) = lower('YOUR_EMAIL@gmail.com')
-on conflict do nothing;
+-- ---------- first admin ----------
+-- Security audit 2026-12-11: the placeholder "make yourself admin" insert (YOUR_EMAIL@gmail.com) was removed:
+-- re-running this file made whoever signed up with that address an admin. Add the first admin by hand
+-- with your own login's user id:  insert into public.admins (user_id, role) values ('<uuid>', 'owner');
