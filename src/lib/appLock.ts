@@ -13,6 +13,8 @@ type Saved = { salt: string; hash: string; idle: IdleMins }
 
 const key = (uid: string) => 'pq_lock_' + uid
 const lockedKey = (uid: string) => 'pq_locked_' + uid
+// Wrong-PIN count and wait, kept on the device so a reload does not give fresh tries (security audit 2026-12-11).
+const failsKey = (uid: string) => 'pq_lock_fails_' + uid
 
 export const PIN_RE = /^\d{4,8}$/
 
@@ -69,13 +71,39 @@ export function removePin(uid: string) {
   try {
     localStorage.removeItem(key(uid))
     localStorage.removeItem(lockedKey(uid))
+    localStorage.removeItem(failsKey(uid))
   } catch { /* ignore */ }
   notify()
+}
+
+type Fails = { n: number; until: number }
+/** Wrong PINs so far and the time (ms) until the next try is allowed (0 = now). */
+export function lockFails(uid: string): Fails {
+  try {
+    const v = JSON.parse(localStorage.getItem(failsKey(uid)) || 'null') as Fails | null
+    return v && Number.isFinite(v.n) && Number.isFinite(v.until) ? v : { n: 0, until: 0 }
+  } catch {
+    return { n: 0, until: 0 }
+  }
+}
+/** One more wrong PIN. Every 5th one makes the next try wait: 30 s, then 1, 2, 4 ... minutes (max 30). */
+export function noteLockFail(uid: string): Fails {
+  const n = lockFails(uid).n + 1
+  const until = n % 5 === 0 ? Date.now() + Math.min(30000 * 2 ** (n / 5 - 1), 30 * 60000) : 0
+  try { localStorage.setItem(failsKey(uid), JSON.stringify({ n, until })) } catch { /* ignore */ }
+  return { n, until }
+}
+export function clearLockFails(uid: string) {
+  try { localStorage.removeItem(failsKey(uid)) } catch { /* ignore */ }
 }
 
 /** Locked state survives a reload (so a refresh does not unlock the screen). */
 export function wasLocked(uid: string) {
   try { return localStorage.getItem(lockedKey(uid)) === '1' && hasPin(uid) } catch { return false }
+}
+/** Locked flag still saved but the PIN record is gone: removed by hand (Settings removes both). */
+export function lockTampered(uid: string) {
+  try { return localStorage.getItem(lockedKey(uid)) === '1' && !hasPin(uid) } catch { return false }
 }
 export function saveLocked(uid: string, on: boolean) {
   try {

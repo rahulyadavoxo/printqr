@@ -6,8 +6,13 @@ import { Key, useI18n } from '../lib/i18n'
 import { supabase } from '../lib/supabase'
 import { routeHref } from '../lib/router'
 import {
-  checkPin, deviceName, hasPin, IDLE_CHOICES, IdleMins, idleMins, onLockChange, PIN_RE, removePin, saveLocked, setIdle, setPin, wasLocked
+  checkPin, clearLockFails, deviceName, hasPin, IDLE_CHOICES, IdleMins, idleMins, lockFails, noteLockFail, lockTampered, onLockChange, PIN_RE,
+  removePin, saveLocked, setIdle, setPin, wasLocked
 } from '../lib/appLock'
+
+function signOutHere() {
+  void supabase.auth.signOut({ scope: 'local' }).catch(() => {}).then(() => window.location.replace(routeHref('/login')))
+}
 
 /**
  * Dashboard lock state for this user: locked flag, lock(), unlock(), and the idle timer.
@@ -17,17 +22,35 @@ export function useAppLock(uid: string | undefined) {
   const [enabled, setEnabled] = useState(() => !!uid && hasPin(uid))
   const [idle, setIdleState] = useState<IdleMins>(() => (uid ? idleMins(uid) : 0))
   const [locked, setLocked] = useState(() => !!uid && wasLocked(uid))
+  const wasLockedRef = useRef(locked)
+  wasLockedRef.current = locked
   useEffect(() => {
     if (!uid) return
     const sync = () => {
       setEnabled(hasPin(uid))
       setIdleState(idleMins(uid))
-      if (!hasPin(uid)) setLocked(false)
+      if (!hasPin(uid)) {
+        // Security audit 2026-12-11: the PIN can only be turned off in Settings, which the lock screen covers.
+        // If the saved PIN disappears while the screen is locked (site data cleared / DevTools), sign out
+        // this device instead of unlocking.
+        if (wasLockedRef.current || lockTampered(uid)) {
+          signOutHere()
+          return
+        }
+        setLocked(false)
+      }
     }
     sync()
     setLocked(wasLocked(uid))
     return onLockChange(sync)
   }, [uid])
+
+  // While locked, also notice a PIN removed in this same tab (no 'storage' event for that).
+  useEffect(() => {
+    if (!uid || !locked) return
+    const i = window.setInterval(() => { if (!hasPin(uid)) signOutHere() }, 2000)
+    return () => window.clearInterval(i)
+  }, [uid, locked])
 
   const lock = useCallback(() => {
     if (!uid || !hasPin(uid)) return false
@@ -67,8 +90,8 @@ export function LockOverlay({ uid, shopName, onUnlock }: { uid: string; shopName
   const [pin, setPinText] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const fails = useRef(0)
-  const [waitUntil, setWaitUntil] = useState(0)
+  // Wrong tries and the wait are saved on the device (a reload does not reset them).
+  const [waitUntil, setWaitUntil] = useState(() => { const u = lockFails(uid).until; return u > Date.now() ? u : 0 })
   const [, tick] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { input.current?.focus() }, [])
@@ -90,16 +113,15 @@ export function LockOverlay({ uid, shopName, onUnlock }: { uid: string; shopName
     const ok = await checkPin(uid, pin).catch(() => false)
     setBusy(false)
     if (ok) {
-      fails.current = 0
+      clearLockFails(uid)
       onUnlock()
       return
     }
-    fails.current += 1
+    const f = noteLockFail(uid)
     setPinText('')
-    // After 5 wrong PINs: wait 30 seconds before the next try.
-    if (fails.current >= 5) {
-      fails.current = 0
-      setWaitUntil(Date.now() + 30000)
+    // Every 5th wrong PIN: wait before the next try (30 s, then longer each time).
+    if (f.until) {
+      setWaitUntil(f.until)
       setErr(t('lockTooMany'))
     } else setErr(t('lockWrong'))
     input.current?.focus()
