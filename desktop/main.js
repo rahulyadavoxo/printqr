@@ -410,7 +410,15 @@ function setupTray() {
 
 // Pop-ups (Razorpay bank pages) get the same rules. Registered once at app level:
 // inside createWindow() it was added again every time the tray reopened the window.
+// Security audit 2026-12-11: pop-ups and file windows have no address bar, so a window they open may only
+// show the allowed sites too; anything else goes to the normal browser. (The main window sets
+// its own window-open handler in createWindow(), which replaces this one.)
 app.on('web-contents-created', (_e, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (allowedInside(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 1000, height: 800 } }
+    openOutside(url)
+    return { action: 'deny' }
+  })
   contents.on('will-navigate', (ev, url) => {
     if (!allowedInside(url)) {
       ev.preventDefault()
