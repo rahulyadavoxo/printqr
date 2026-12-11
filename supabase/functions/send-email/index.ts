@@ -197,7 +197,10 @@ Deno.serve(async (req) => {
     if (!jobs.length) return hookError(400, 'no recipient')
     const meta = user.user_metadata || {}
     const lang = mailLang(meta.mail_lang)
-    const name = typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0].slice(0, 40) : ''
+    // Security audit 2026-12-11: anyone can sign up with someone else's email and any name, so the greeting
+    // only uses a plain first name (letters, ' and -). Anything else ("Visit evil.com", digits) -> "Hi there".
+    const first = typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0] : ''
+    const name = /^[\p{L}\p{M}'’-]{1,30}$/u.test(first) ? first : ''
     const mails = jobs.map((j) => ({ to: j.to, ...render(type, j.hash ? link(type, j.hash, redirect) : null, j.code, lang, name) }))
     // Supabase Auth gives this hook only 5 seconds. A cold start plus the Google token + Gmail send can take longer,
     // so Auth showed "Failed to reach hook" even though the mail went out. Reply at once and send in the background;
