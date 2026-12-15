@@ -7,6 +7,7 @@ import { PointerEvent as RPointerEvent, Suspense, lazy, useEffect, useMemo, useR
 import Icon from '../../components/Icon'
 import { useI18n, Key } from '../../lib/i18n'
 import { download } from '../editor/io'
+import { TOOL_EVENT, pendingTool, takeToolFile } from '../../lib/editHandoff'
 
 // Micro Maker loads only when opened (pdf.js and pdf-lib come with it).
 const Micro = lazy(() => import('./Micro'))
@@ -34,9 +35,16 @@ export const PRESETS: Preset[] = [
 
 export default function Tools() {
   const { t } = useI18n()
-  const [open, setOpen] = useState<'resizer' | 'micro' | null>(null)
-  if (open === 'resizer') return <Resizer onBack={() => setOpen(null)} />
-  if (open === 'micro') return <Suspense fallback={<div className="tools"><span className="spinner mm-wait" aria-hidden="true" /></div>}><Micro onBack={() => setOpen(null)} /></Suspense>
+  const [open, setOpen] = useState<'resizer' | 'micro' | null>(() => pendingTool())
+  const [nonce, setNonce] = useState(0)
+  // Orders viewer "Edit" -> Resizer / Micro Maker while this tab is already open: reopen the tool with the file.
+  useEffect(() => {
+    const h = () => { const tl = pendingTool(); if (tl) { setOpen(tl); setNonce((n) => n + 1) } }
+    window.addEventListener(TOOL_EVENT, h)
+    return () => window.removeEventListener(TOOL_EVENT, h)
+  }, [])
+  if (open === 'resizer') return <Resizer key={nonce} onBack={() => setOpen(null)} />
+  if (open === 'micro') return <Suspense fallback={<div className="tools"><span className="spinner mm-wait" aria-hidden="true" /></div>}><Micro key={nonce} onBack={() => setOpen(null)} /></Suspense>
   return (
     <section className="tools">
       <div className="tools-grid">
@@ -302,6 +310,13 @@ function Resizer({ onBack }: { onBack: () => void }) {
       setImg(i); setOff({ x: 0, y: 0 }); setZoom(1)
     } catch { setErr(t('rzBadFile')) }
   }
+
+  // A photo sent from the Orders viewer.
+  useEffect(() => {
+    const f = takeToolFile('resizer')
+    if (f) void pick(f)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const make = async () => {
     if (!canvas.current || !ok) return

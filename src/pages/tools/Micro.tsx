@@ -3,6 +3,7 @@
  * text laid out in tiny columns. White margins can be cut, faint text darkened, cut lines drawn. All in the browser.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { takeToolFile } from '../../lib/editHandoff'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import Icon from '../../components/Icon'
 import { useI18n } from '../../lib/i18n'
@@ -278,6 +279,13 @@ export default function Micro({ onBack }: { onBack: () => void }) {
     setBusy('')
     if (bad.length) setErr(bad.join(' '))
   }
+  // A file sent from the Orders viewer.
+  useEffect(() => {
+    const f = takeToolFile('micro')
+    if (f) { const dt = new DataTransfer(); dt.items.add(f); void add(dt.files) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
 
   const move = (i: number, d: -1 | 1) => setItems((x) => {
     const j = i + d

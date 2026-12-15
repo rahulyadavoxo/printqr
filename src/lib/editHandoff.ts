@@ -12,3 +12,25 @@ export function takeEditorFile(): File | null {
   pending = null
   return f
 }
+
+/** Orders viewer "Edit" menu: open the file in a Tools tool (Resizer or Micro Maker). */
+export type ToolTarget = 'resizer' | 'micro'
+export const TOOL_EVENT = 'pq:open-tool'
+let toolPending: { file: File; tool: ToolTarget } | null = null
+
+export function sendToTool(f: File, tool: ToolTarget) {
+  toolPending = { file: f, tool }
+  window.dispatchEvent(new Event(TOOL_EVENT))
+}
+
+/** Which tool waits for a file, without taking it. */
+export function pendingTool(): ToolTarget | null {
+  return toolPending?.tool ?? null
+}
+
+export function takeToolFile(tool: ToolTarget): File | null {
+  if (!toolPending || toolPending.tool !== tool) return null
+  const f = toolPending.file
+  toolPending = null
+  return f
+}

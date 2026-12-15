@@ -25,7 +25,7 @@ import { ThemePref, useTheme } from '../lib/theme'
 import Icon from '../components/Icon'
 import { isImageName, StoredImageThumb } from '../components/ImagePreview'
 import OrderViewer from '../components/OrderViewer'
-import { EDIT_EVENT } from '../lib/editHandoff'
+import { EDIT_EVENT, TOOL_EVENT } from '../lib/editHandoff'
 import { BOTTOM, isTab, NAV, savedSidebar, SbMode, SUBS, Tab, TABS } from '../lib/dashNav'
 import { DashSkeleton, EditorSkel, OrdersSkel } from '../components/Skeletons'
 import { QrLoadBlock } from '../components/QrLoader'
@@ -643,8 +643,10 @@ export default function Dashboard() {
   // Orders viewer "Edit": open the file in the Edit tab
   useEffect(() => {
     const h = () => { setMenu(false); setParams({ tab: 'edit' }); window.scrollTo(0, 0) }
+    const g = () => { setMenu(false); setParams({ tab: 'tools' }); window.scrollTo(0, 0) }
     window.addEventListener(EDIT_EVENT, h)
-    return () => window.removeEventListener(EDIT_EVENT, h)
+    window.addEventListener(TOOL_EVENT, g)
+    return () => { window.removeEventListener(EDIT_EVENT, h); window.removeEventListener(TOOL_EVENT, g) }
   }, [setParams])
   const tabParam = (params.get('tab') as Tab) || 'orders'
   const [shop, setShop] = useState<Shop | null>(null)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
-import { sendToEditor } from '../lib/editHandoff'
+import { sendToEditor, sendToTool, ToolTarget } from '../lib/editHandoff'
 import Icon from './Icon'
 import ZoomPan from './ZoomPan'
 import { isImageName } from './ImagePreview'
@@ -106,7 +106,10 @@ export default function OrderViewer({ files, start = 0, canEdit, onClose, onOthe
   }
 
   const f = files[Math.min(cur, files.length - 1)]
-  async function edit() {
+  type Dest = 'edit' | ToolTarget
+  const [pickOpen, setPickOpen] = useState(false)
+  async function edit(dest: Dest = 'edit') {
+    setPickOpen(false)
     if (!f || busy) return
     setBusy(true)
     setErr('')
@@ -116,7 +119,9 @@ export default function OrderViewer({ files, start = 0, canEdit, onClose, onOthe
       const blob = await (await fetch(u)).blob()
       const type = blob.type || (isPdf(f.name) ? 'application/pdf' : 'image/jpeg')
       onClose()
-      sendToEditor(new File([blob], f.name, { type }))
+      const file = new File([blob], f.name, { type })
+      if (dest === 'edit') sendToEditor(file)
+      else sendToTool(file, dest)
     } catch {
       setErr(t('fileOpenFail'))
       setBusy(false)
@@ -131,9 +136,18 @@ export default function OrderViewer({ files, start = 0, canEdit, onClose, onOthe
           {!single && <span>{cur + 1} / {files.length}</span>}
         </div>
         {canEdit && f && editable(f.name) && (
-          <button type="button" className="ov-edit" disabled={busy} onClick={() => void edit()}>
-            <Icon name="editnav" size={16} /> {busy ? t('ovLoading') : t('ovEdit')}
-          </button>
+          <div className="ov-pick">
+            <button type="button" className="ov-edit" disabled={busy} aria-haspopup="menu" aria-expanded={pickOpen} onClick={() => setPickOpen((v) => !v)}>
+              <Icon name="editnav" size={16} /> {busy ? t('ovLoading') : t('ovEdit')}
+            </button>
+            {pickOpen && !busy && (
+              <div className="ov-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => void edit('edit')}><Icon name="editnav" size={18} /> {t('ovToEditor')}</button>
+                {isImageName(f.name) && <button type="button" role="menuitem" onClick={() => void edit('resizer')}><Icon name="resize" size={18} /> {t('rzTitle')}</button>}
+                <button type="button" role="menuitem" onClick={() => void edit('micro')}><Icon name="micro" size={18} /> {t('mmTitle')}</button>
+              </div>
+            )}
+          </div>
         )}
         <button type="button" className="ov-x" aria-label={t('close')} title={t('close')} onClick={onClose}><Icon name="x" size={22} /></button>
       </div>
