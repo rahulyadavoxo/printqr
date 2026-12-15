@@ -3692,3 +3692,52 @@ button.adm-notif-item.adm-notif-sup:hover { background: var(--c-sunken); }
 .rz-out { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--c-brand-50); border: 1px solid var(--c-brand-100); }
 .rz-out-tx { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
 .rz-fmt .seg { margin: 0; }
+
+/* ---------- Tools: Micro Maker (Micro.tsx), controls left + A4 preview right on wide screens ---------- */
+.tools.mm { max-width: 1180px; }
+.mm-wrap { display: grid; gap: 16px; align-items: start; }
+.mm-ctl { min-width: 0; }
+.mm-ctl .card { margin: 0; }
+.mm-mode { margin: 14px 0 12px; }
+.mm-add { width: 100%; }
+.mm-add small { color: var(--c-muted); font-size: var(--fs-xs); font-weight: 500; }
+.mm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.mm-list li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface-2); min-width: 0; }
+.mm-list li > .ico { flex: none; color: var(--c-muted); }
+.mm-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mm-name b { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-name small { color: var(--c-muted); font-size: var(--fs-xs); }
+.mm-ib { width: 36px; height: 36px; }
+.mm-ib:disabled { opacity: .35; cursor: default; }
+.mm-up { transform: rotate(-90deg); }
+.mm-down { transform: rotate(90deg); }
+.mm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.mm-row small { margin-left: auto; }
+.mm-hint { margin: 0; }
+.mm-range { margin: 0; }
+.mm-range > span { display: flex; justify-content: space-between; gap: 8px; }
+.mm-range > span b { font-weight: 650; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.mm-range input[type=range] { min-height: 0; padding: 0; border: 0; accent-color: var(--c-brand); background: none; }
+.mm-text { margin: 0 0 4px; }
+.mm-text textarea { min-height: 150px; font-size: 15px; line-height: 1.45; }
+.mm-count { margin: 0; font-variant-numeric: tabular-nums; }
+.mm-stage { order: -1; display: grid; justify-items: center; gap: 10px; padding: 12px; background: #e9e7de; border-radius: var(--r-md); min-width: 0; }
+.mm-paper { position: relative; width: min(100%, 520px); aspect-ratio: 210 / 297; background: #fff; box-shadow: 0 14px 40px rgba(20,23,15,.2); border-radius: 3px; overflow: hidden; }
+.mm-paper.land { aspect-ratio: 297 / 210; width: 100%; max-width: 760px; }
+.mm-paper.busy::after { content: ""; position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(0,0,0,.15); border-top-color: #3f5d0f; animation: spin .8s linear infinite; }
+.mm-canvas { display: block; width: 100%; height: 100%; }
+.mm-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #7b7f72; text-align: center; padding: 24px; }
+.mm-empty p { margin: 0; max-width: 240px; font-size: var(--fs-sm); }
+.mm-nav { display: flex; align-items: center; gap: 12px; font-weight: 650; color: #3a3d34; font-variant-numeric: tabular-nums; }
+.mm-nav .icon-btn:disabled { opacity: .35; cursor: default; }
+.mm-wait { margin: 40px auto; border-color: var(--c-line); border-top-color: var(--c-brand); }
+[data-theme="dark"] .mm-stage { background: var(--c-sunken); }
+[data-theme="dark"] .mm-nav { color: var(--c-ink); }
+@media (min-width: 1024px) {
+  .mm-wrap { grid-template-columns: minmax(340px, 400px) 1fr; }
+  .mm-stage { order: 1; position: sticky; top: 16px; padding: 24px; }
+  /* the whole sheet and its page buttons stay in view */
+  .mm-paper { width: min(100%, 560px, calc((100vh - 190px) * 210 / 297)); }
+  .mm-paper.land { width: min(100%, 760px, calc((100vh - 190px) * 297 / 210)); }
+}
+@media print { .tools.mm { display: none !important; } }

@@ -1,11 +1,15 @@
 /**
  * Tools tab: small daily helpers for the shop counter. Loaded as its own chunk.
  * Resizer: makes exam form photos and signatures in the size the form asks for (pixels + KB), all in the browser.
+ * Micro Maker: 4-32 pages per A4 sheet or pasted text in tiny columns, for exam chits (Micro.tsx).
  */
-import { PointerEvent as RPointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { PointerEvent as RPointerEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
 import { useI18n, Key } from '../../lib/i18n'
 import { download } from '../editor/io'
+
+// Micro Maker loads only when opened (pdf.js and pdf-lib come with it).
+const Micro = lazy(() => import('./Micro'))
 
 type Kind = 'photo' | 'sign' | 'other'
 type Preset = { id: string; label: Key; kind: Kind; w: number; h: number; min: number; max: number; dpi: number }
@@ -30,14 +34,20 @@ export const PRESETS: Preset[] = [
 
 export default function Tools() {
   const { t } = useI18n()
-  const [open, setOpen] = useState<'resizer' | null>(null)
+  const [open, setOpen] = useState<'resizer' | 'micro' | null>(null)
   if (open === 'resizer') return <Resizer onBack={() => setOpen(null)} />
+  if (open === 'micro') return <Suspense fallback={<div className="tools"><span className="spinner mm-wait" aria-hidden="true" /></div>}><Micro onBack={() => setOpen(null)} /></Suspense>
   return (
     <section className="tools">
       <div className="tools-grid">
         <button type="button" className="card tool-card" onClick={() => setOpen('resizer')} data-tool="resizer">
           <span className="tool-ic"><Icon name="resize" size={26} /></span>
           <span className="tool-tx"><strong>{t('rzTitle')}</strong><small>{t('rzSub')}</small></span>
+          <Icon name="chevr" size={18} className="tool-chev" />
+        </button>
+        <button type="button" className="card tool-card" onClick={() => setOpen('micro')} data-tool="micro">
+          <span className="tool-ic"><Icon name="micro" size={26} /></span>
+          <span className="tool-tx"><strong>{t('mmTitle')}</strong><small>{t('mmSub')}</small></span>
           <Icon name="chevr" size={18} className="tool-chev" />
         </button>
       </div>
