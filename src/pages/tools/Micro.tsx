@@ -13,7 +13,7 @@ import { Box, Grid, Orient, cutLines, darkenLut, fitBox, gridFor, inkBox, mmToPx
 type Item = { id: string; name: string; kind: 'pdf' | 'img'; file: File; pages: number; doc?: PDFDocumentProxy; aspect: number }
 type Unit = { item: Item; page: number }
 type Mode = 'files' | 'text'
-type FileOpts = { perSheet: number; orient: Orient; crop: boolean; sens: number; pad: number; darken: boolean; strength: number; cut: boolean; gap: number; margin: number }
+type FileOpts = { perSheet: number; orient: Orient; crop: boolean; sens: number; pad: number; bw: boolean; darken: boolean; strength: number; cut: boolean; gap: number; margin: number }
 type TextOpts = { size: number; cols: number; rows: number; spacing: number; bold: boolean; landscape: boolean; cut: boolean; gap: number; margin: number }
 
 const PER_SHEET = [4, 8, 16, 32]
@@ -105,10 +105,13 @@ function sheetCanvas(grid: Grid, dpi: number, into?: HTMLCanvasElement) {
   return { c, g }
 }
 
+/** Identity table: plain black and white (grey shades kept). */
+const GRAY = Uint8Array.from({ length: 256 }, (_, i) => i)
+
 /** One A4 sheet of pages. `alive` stops early when the settings changed meanwhile. */
 async function composeFiles(units: Unit[], grid: Grid, o: FileOpts, dpi: number, alive: () => boolean, into?: HTMLCanvasElement) {
   const { c, g } = sheetCanvas(grid, dpi, into)
-  const lut = o.darken ? darkenLut(o.strength / 100) : null
+  const lut = o.darken ? darkenLut(o.strength / 100) : o.bw ? GRAY : null
   const cell = document.createElement('canvas')
   const cg = cell.getContext('2d', { willReadFrequently: !!lut })!
   for (let i = 0; i < units.length && i < grid.cells.length; i++) {
@@ -200,7 +203,7 @@ export default function Micro({ onBack }: { onBack: () => void }) {
   const { t } = useI18n()
   const [mode, setMode] = useState<Mode>('files')
   const [items, setItems] = useState<Item[]>([])
-  const [fo, setFo] = useState<FileOpts>({ perSheet: 8, orient: 'auto', crop: true, sens: 30, pad: 2, darken: false, strength: 50, cut: true, gap: 2, margin: 5 })
+  const [fo, setFo] = useState<FileOpts>({ perSheet: 8, orient: 'auto', crop: true, sens: 30, pad: 2, bw: true, darken: false, strength: 50, cut: true, gap: 2, margin: 5 })
   const [text, setText] = useState('')
   const [to, setTo] = useState<TextOpts>({ size: 5, cols: 4, rows: 1, spacing: 1.25, bold: false, landscape: false, cut: true, gap: 3, margin: 5 })
   const [sheet, setSheet] = useState(0)
@@ -405,7 +408,8 @@ export default function Micro({ onBack }: { onBack: () => void }) {
                       <Range label={t('mmCropPad')} value={fo.pad} min={0} max={8} step={0.5} set={(v) => upF({ pad: v })} show={`${fo.pad}%`} />
                     </>
                   )}
-                  <Toggle on={fo.darken} set={(v) => upF({ darken: v })} label={t('mmDarken')} />
+                  <Toggle on={fo.bw || fo.darken} set={(v) => upF(v ? { bw: true } : { bw: false, darken: false })} label={t('mmBw')} />
+                  <Toggle on={fo.darken} set={(v) => upF(v ? { darken: true, bw: true } : { darken: false })} label={t('mmDarken')} />
                   {fo.darken && <Range label={t('mmStrength')} value={fo.strength} min={10} max={100} step={5} set={(v) => upF({ strength: v })} show={`${fo.strength}%`} />}
                 </div>
                 <div className="qp-sec">
