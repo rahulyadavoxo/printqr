@@ -100,6 +100,8 @@ const PATHS: Record<string, ReactElement> = {
   tools: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />,
   // Micro Maker: a sheet split into four small pages
   micro: <path d="M4 3h16v18H4zM12 3v18M4 12h16M6.5 6.5h3M6.5 8.5h3M14.5 6.5h3M14.5 8.5h3M6.5 15.5h3M6.5 17.5h3M14.5 15.5h3M14.5 17.5h3" />,
+  // Parchi: a tilted paper slip with lines of notes
+  parchi: <path d="M6.5 3.5l12 2-2.6 15-12-2zM8.6 8.4l6 1M8 11.9l6 1M7.4 15.4l3.8.65" />,
   resize: <path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7" />,
   magic: <path d="M15 4V2M15 10V8M11 6h2M17 6h2M3 21l12-12M18 13v2M17 14h2" />
 }

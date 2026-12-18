@@ -2,6 +2,7 @@
  * Tools tab: small daily helpers for the shop counter. Loaded as its own chunk.
  * Resizer: makes exam form photos and signatures in the size the form asks for (pixels + KB), all in the browser.
  * Micro Maker: 4-32 pages per A4 sheet or pasted text in tiny columns, for exam chits (Micro.tsx).
+ * Parchi: notes flowed across a grid of two-sided chits whose backs line up after duplex printing (Parchi.tsx).
  */
 import { PointerEvent as RPointerEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
@@ -11,6 +12,7 @@ import { TOOL_EVENT, pendingTool, takeToolFile } from '../../lib/editHandoff'
 
 // Micro Maker loads only when opened (pdf.js and pdf-lib come with it).
 const Micro = lazy(() => import('./Micro'))
+const Parchi = lazy(() => import('./Parchi'))
 
 type Kind = 'photo' | 'sign' | 'other'
 type Preset = { id: string; label: Key; kind: Kind; w: number; h: number; min: number; max: number; dpi: number }
@@ -35,7 +37,7 @@ export const PRESETS: Preset[] = [
 
 export default function Tools() {
   const { t } = useI18n()
-  const [open, setOpen] = useState<'resizer' | 'micro' | null>(() => pendingTool())
+  const [open, setOpen] = useState<'resizer' | 'micro' | 'parchi' | null>(() => pendingTool())
   const [nonce, setNonce] = useState(0)
   // Orders viewer "Edit" -> Resizer / Micro Maker while this tab is already open: reopen the tool with the file.
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function Tools() {
   }, [])
   if (open === 'resizer') return <Resizer key={nonce} onBack={() => setOpen(null)} />
   if (open === 'micro') return <Suspense fallback={<div className="tools"><span className="spinner mm-wait" aria-hidden="true" /></div>}><Micro key={nonce} onBack={() => setOpen(null)} /></Suspense>
+  if (open === 'parchi') return <Suspense fallback={<div className="tools"><span className="spinner mm-wait" aria-hidden="true" /></div>}><Parchi onBack={() => setOpen(null)} /></Suspense>
   return (
     <section className="tools">
       <div className="tools-grid">
@@ -56,6 +59,11 @@ export default function Tools() {
         <button type="button" className="card tool-card" onClick={() => setOpen('micro')} data-tool="micro">
           <span className="tool-ic"><Icon name="micro" size={26} /></span>
           <span className="tool-tx"><strong>{t('mmTitle')}</strong><small>{t('mmSub')}</small></span>
+          <Icon name="chevr" size={18} className="tool-chev" />
+        </button>
+        <button type="button" className="card tool-card" onClick={() => setOpen('parchi')} data-tool="parchi">
+          <span className="tool-ic"><Icon name="parchi" size={26} /></span>
+          <span className="tool-tx"><strong>{t('pcTitle')}</strong><small>{t('pcSub')}</small></span>
           <Icon name="chevr" size={18} className="tool-chev" />
         </button>
       </div>
