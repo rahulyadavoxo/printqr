@@ -6,7 +6,8 @@
 import type { Shrink } from './parchiLayout'
 
 export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'hr' | 'chit' | 'sheet'
-export type Block = { kind: BlockKind; html: string; list?: 'ul' | 'ol'; lvl?: number; n?: number }
+/** `src` is the index of the top-level element of the notes the block came from (for the editor's chit labels). */
+export type Block = { kind: BlockKind; html: string; list?: 'ul' | 'ol'; lvl?: number; n?: number; src?: number }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -29,7 +30,7 @@ function sizeOf(el: Element): number {
   return 6
 }
 
-/** Inline content with only b, i, u, mark, sub, sup, font size and br kept. */
+/** Inline content with only b, i, u, mark, sub, sup, code, font size and br kept. */
 function inline(node: Node, out: string[]) {
   if (node.nodeType === 3) { out.push(esc((node.nodeValue || '').replace(/[\u00a0]/g, ' ').replace(/[\r\n\t]+/g, ' '))); return }
   if (node.nodeType !== 1) return
@@ -48,6 +49,7 @@ function inline(node: Node, out: string[]) {
   if (tag === 'MARK' || hasMark(el)) wrap('mark')
   if (tag === 'SUB') wrap('sub')
   if (tag === 'SUP') wrap('sup')
+  if (tag === 'CODE' || tag === 'KBD' || tag === 'SAMP' || tag === 'TT') wrap('code')
   if (tag === 'FONT') { const z = sizeOf(el); if (z) { open += `<font size="${z}">`; close = '</font>' + close } }
   if (tag === 'SPAN' && el.classList.contains('pc-sz')) { const z = Number(el.dataset.z); if (z) { open += `<font size="${z}">`; close = '</font>' + close } }
   out.push(open)
@@ -55,16 +57,18 @@ function inline(node: Node, out: string[]) {
   out.push(close)
 }
 
-const blank = (html: string) => !html.replace(/<br>|<\/?(b|i|u|mark|sub|sup|font)[^>]*>/g, '').trim()
+const blank = (html: string) => !html.replace(/<br>|<\/?(b|i|u|mark|sub|sup|code|font)[^>]*>/g, '').trim()
 
 /** Flattens any HTML into Parchi blocks. Ordered list items get their numbers. */
 export function toBlocks(root: Node): Block[] {
   const out: Block[] = []
   let buf: string[] = []
+  let cur = 0, bufSrc = 0
   const flush = (kind: BlockKind = 'p') => {
     const html = buf.join('').replace(/^(\s|<br>)+|(\s|<br>)+$/g, '')
     buf = []
-    if (!blank(html)) out.push({ kind, html })
+    if (!blank(html)) out.push({ kind, html, src: bufSrc })
+    bufSrc = cur
   }
   const walk = (node: Node, lvl: number, list?: 'ul' | 'ol') => {
     if (node.nodeType !== 1) { if (node.nodeType === 3) inline(node, buf); return }
@@ -82,7 +86,7 @@ export function toBlocks(root: Node): Block[] {
     }
     flush()
     if (tag === 'HR') {
-      out.push({ kind: el.classList.contains('pc-cb') ? 'chit' : el.classList.contains('pc-sb') ? 'sheet' : 'hr', html: '' })
+      out.push({ kind: el.classList.contains('pc-cb') ? 'chit' : el.classList.contains('pc-sb') ? 'sheet' : 'hr', html: '', src: cur })
       return
     }
     if (tag === 'UL' || tag === 'OL') {
@@ -129,9 +133,10 @@ export function toBlocks(root: Node): Block[] {
   const pushLi = (list: 'ul' | 'ol', lvl: number, n: number) => {
     const html = buf.join('').replace(/^(\s|<br>)+|(\s|<br>)+$/g, '')
     buf = []
-    out.push({ kind: 'li', html: blank(html) ? '' : html, list, lvl: Math.min(4, Math.max(1, lvl)), n: list === 'ol' ? n : undefined })
+    out.push({ kind: 'li', html: blank(html) ? '' : html, list, lvl: Math.min(4, Math.max(1, lvl)), n: list === 'ol' ? n : undefined, src: bufSrc })
+    bufSrc = cur
   }
-  root.childNodes.forEach((c) => walk(c, 0))
+  root.childNodes.forEach((c, i) => { cur = i; if (!buf.length) bufSrc = i; walk(c, 0) })
   flush()
   return out.filter((b) => b.kind !== 'li' || b.html)
 }
@@ -177,11 +182,12 @@ export function cleanHtml(html: string): string {
   return blocksToHtml(toBlocks(doc.body))
 }
 
-/** Simple markdown in plain text: # headings, - and 1. lists, ---, **bold**, *italic*, __underline__, ==highlight==. */
+/** Simple markdown in plain text: # headings, - and 1. lists, ---, **bold**, *italic*, __underline__, ==highlight==, `code`. */
 export function markdownToHtml(text: string): string {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
   const fmt = (s: string) => esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/__(.+?)__/g, '<u>$1</u>')
     .replace(/==(.+?)==/g, '<mark>$1</mark>')

@@ -14,58 +14,22 @@ function graphemeStarts(s: string): number[] {
   return out
 }
 
-type Ctx = CanvasRenderingContext2D & { letterSpacing?: string }
+export type Ctx = CanvasRenderingContext2D & { letterSpacing?: string }
 
-function fontOf(cs: CSSStyleDeclaration) {
+export function fontOf(cs: CSSStyleDeclaration) {
   return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
 }
 
-/** Paints one text piece whose box (CSS px, relative to the sheet) is `r`. */
-function paint(g: Ctx, text: string, r: DOMRect, ox: number, oy: number) {
-  const m = g.measureText(text)
-  const asc = m.fontBoundingBoxAscent
-  const desc = m.fontBoundingBoxDescent
-  // a text box is as tall as the font's ascent + descent; centre the font's own box in it
-  const base = asc != null && desc != null ? r.top - oy + (r.height - (asc + desc)) / 2 + asc : r.top - oy + r.height * 0.8
-  g.fillText(text, r.left - ox, base)
-}
+/** One piece of a word on one line, with its box (CSS px, page coordinates) and the element whose style it takes. */
+export type WordPiece = { text: string; r: DOMRect; el: HTMLElement; cs: CSSStyleDeclaration; under: boolean }
 
-export function rasterSheet(sheet: HTMLElement, dpi: number): HTMLCanvasElement {
-  const sr = sheet.getBoundingClientRect()
-  const k = dpi / 96
-  const c = document.createElement('canvas')
-  c.width = Math.round(sr.width * k)
-  c.height = Math.round(sr.height * k)
-  const g = c.getContext('2d') as Ctx
-  g.fillStyle = '#fff'
-  g.fillRect(0, 0, c.width, c.height)
-  g.setTransform(k, 0, 0, k, 0, 0)
-  const ox = sr.left, oy = sr.top
+/**
+ * Walks every word in `root` and hands each line-piece of it to `cb`, with the text it shows (a word broken by
+ * hyphenation gets its hyphen back). `g` is a scratch canvas used to measure text.
+ */
+export function eachWord(root: HTMLElement, g: Ctx, cb: (p: WordPiece) => void) {
   const range = document.createRange()
-
-  // highlight backgrounds first, then outlines and rules, then the words on top
-  sheet.querySelectorAll('mark').forEach((mk) => {
-    g.fillStyle = getComputedStyle(mk).backgroundColor
-    for (const r of mk.getClientRects()) g.fillRect(r.left - ox, r.top - oy, r.width, r.height)
-  })
-  sheet.querySelectorAll<HTMLElement>('.pc-ol').forEach((el) => {
-    const r = el.getBoundingClientRect()
-    g.save()
-    g.strokeStyle = '#b5b5b5'; g.lineWidth = 0.75; g.setLineDash([3, 2])
-    g.strokeRect(r.left - ox + 0.4, r.top - oy + 0.4, r.width - 0.8, r.height - 0.8)
-    g.restore()
-  })
-  sheet.querySelectorAll<HTMLElement>('hr').forEach((el) => {
-    const r = el.getBoundingClientRect()
-    const cs = getComputedStyle(el)
-    g.save()
-    g.globalAlpha = Number(cs.opacity) || 1
-    g.fillStyle = cs.borderTopColor
-    g.fillRect(r.left - ox, r.top - oy, r.width, Math.max(0.5, parseFloat(cs.borderTopWidth) || 0.75))
-    g.restore()
-  })
-
-  const tw = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT)
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
     const text = n.nodeValue || ''
     if (!text.trim()) continue
@@ -74,9 +38,7 @@ export function rasterSheet(sheet: HTMLElement, dpi: number): HTMLCanvasElement 
     const cs = getComputedStyle(el)
     if (cs.visibility === 'hidden' || cs.display === 'none') continue
     g.font = fontOf(cs)
-    g.fillStyle = cs.color
     g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing
-    g.textBaseline = 'alphabetic'
     const hyph = cs.hyphens === 'auto' || (cs as unknown as Record<string, string>).webkitHyphens === 'auto'
     const under = !!el.closest('u')
     const re = /\S+/g
@@ -95,11 +57,7 @@ export function rasterSheet(sheet: HTMLElement, dpi: number): HTMLCanvasElement 
         } else rects.push(r)
       }
       if (!rects.length) continue
-      if (rects.length === 1) {
-        paint(g, mt[0], rects[0], ox, oy)
-        if (under) g.fillRect(rects[0].left - ox, rects[0].bottom - oy - rects[0].height * 0.14, rects[0].width, Math.max(0.5, rects[0].height * 0.06))
-        continue
-      }
+      if (rects.length === 1) { cb({ text: mt[0], r: rects[0], el, cs, under }); continue }
       // the word was broken across lines (hyphenation or a very long word). Single-letter boxes are unreliable next
       // to the break, so match each line's box width against the measured width of the word's last letters.
       const word = mt[0]
@@ -121,14 +79,87 @@ export function rasterSheet(sheet: HTMLElement, dpi: number): HTMLCanvasElement 
         end = start
         if (end <= 0) break
       }
-      parts.forEach((p, i) => {
-        const last = i === parts.length - 1
-        paint(g, p.s + (hyph && !last ? '-' : ''), p.r, ox, oy)
-        if (under) g.fillRect(p.r.left - ox, p.r.bottom - oy - p.r.height * 0.14, g.measureText(p.s).width, Math.max(0.5, p.r.height * 0.06))
-      })
+      parts.forEach((p, i) => cb({ text: p.s + (hyph && i < parts.length - 1 ? '-' : ''), r: p.r, el, cs, under }))
     }
   }
   range.detach?.()
+}
+
+/** Baseline (CSS px, same frame as `r`) of text drawn in `g`'s current font inside the line box `r`. */
+export function baselineIn(g: Ctx, text: string, r: DOMRect): number {
+  const m = g.measureText(text)
+  const asc = m.fontBoundingBoxAscent
+  const desc = m.fontBoundingBoxDescent
+  // a text box is as tall as the font's ascent + descent; centre the font's own box in it
+  return asc != null && desc != null ? r.top + (r.height - (asc + desc)) / 2 + asc : r.top + r.height * 0.8
+}
+
+/** Paints one word piece onto `g` (whose transform maps sheet CSS px), relative to the sheet's top-left (ox, oy). */
+export function paintPiece(g: Ctx, p: WordPiece, ox: number, oy: number) {
+  g.font = fontOf(p.cs)
+  g.letterSpacing = p.cs.letterSpacing === 'normal' ? '0px' : p.cs.letterSpacing
+  g.fillStyle = p.cs.color
+  g.textBaseline = 'alphabetic'
+  g.fillText(p.text, p.r.left - ox, baselineIn(g, p.text, p.r) - oy)
+  if (p.under) g.fillRect(p.r.left - ox, p.r.bottom - oy - p.r.height * 0.14, g.measureText(p.text.replace(/-$/, '')).width, Math.max(0.5, p.r.height * 0.06))
+}
+
+/** Rotates the given boxes (CSS px relative to the sheet) of a painted canvas 180° in place. */
+function turnBoxes(c: HTMLCanvasElement, boxes: DOMRect[], k: number) {
+  const g = c.getContext('2d')!
+  for (const b of boxes) {
+    const x = Math.round(b.left * k), y = Math.round(b.top * k), w = Math.round(b.width * k), h = Math.round(b.height * k)
+    if (w <= 0 || h <= 0) continue
+    const t = document.createElement('canvas')
+    t.width = w; t.height = h
+    const tg = t.getContext('2d')!
+    tg.translate(w, h); tg.rotate(Math.PI); tg.drawImage(c, x, y, w, h, 0, 0, w, h)
+    g.clearRect(x, y, w, h)
+    g.fillStyle = '#fff'; g.fillRect(x, y, w, h)
+    g.drawImage(t, x, y)
+    t.width = t.height = 0
+  }
+}
+
+/**
+ * The whole sheet as an image. `turned` are chit elements whose content prints upside down (they are laid out
+ * upright and turned here).
+ */
+export function rasterSheet(sheet: HTMLElement, dpi: number, turned: HTMLElement[] = []): HTMLCanvasElement {
+  const sr = sheet.getBoundingClientRect()
+  const k = dpi / 96
+  const c = document.createElement('canvas')
+  c.width = Math.round(sr.width * k)
+  c.height = Math.round(sr.height * k)
+  const g = c.getContext('2d') as Ctx
+  g.fillStyle = '#fff'
+  g.fillRect(0, 0, c.width, c.height)
+  g.setTransform(k, 0, 0, k, 0, 0)
+  const ox = sr.left, oy = sr.top
+
+  // highlight backgrounds first, then outlines and rules, then the words on top
+  sheet.querySelectorAll('mark').forEach((mk) => {
+    g.fillStyle = getComputedStyle(mk).backgroundColor
+    for (const r of mk.getClientRects()) g.fillRect(r.left - ox, r.top - oy, r.width, r.height)
+  })
+  sheet.querySelectorAll<HTMLElement>('.pc-ol').forEach((el) => {
+    const r = el.getBoundingClientRect()
+    g.save()
+    g.strokeStyle = '#b5b5b5'; g.lineWidth = 0.75; g.setLineDash([3, 2])
+    g.strokeRect(r.left - ox + 0.4, r.top - oy + 0.4, r.width - 0.8, r.height - 0.8)
+    g.restore()
+  })
+  sheet.querySelectorAll<HTMLElement>('hr, .pc-cal-line').forEach((el) => {
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    g.save()
+    g.globalAlpha = Number(cs.opacity) || 1
+    g.fillStyle = cs.borderTopColor
+    g.fillRect(r.left - ox, r.top - oy, r.width, Math.max(0.5, parseFloat(cs.borderTopWidth) || 0.75))
+    g.restore()
+  })
+  eachWord(sheet, g, (p) => paintPiece(g, p, ox, oy))
   g.setTransform(1, 0, 0, 1, 0, 0)
+  if (turned.length) turnBoxes(c, turned.map((t) => { const r = t.getBoundingClientRect(); return new DOMRect(r.left - ox, r.top - oy, r.width, r.height) }), k)
   return c
 }

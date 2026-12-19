@@ -3,12 +3,13 @@
  * that has exactly the chit's text width and the same type settings as the printed chit, so what fits here fits on
  * paper. A paragraph that runs past the bottom is cut between words and carries on in the next face.
  */
-import { FONTS, Geo, Settings, Side, perSheet, slotAt } from './parchiLayout'
+import { FONTS, Geo, Settings, Side, Slot, perSheet, slotAt } from './parchiLayout'
 import type { Block } from './parchiText'
 import { wordCount } from './parchiText'
 
 export type Face = { sheet: number; cell: number; side: Side; html: string; fill: number; over: boolean; words: number }
-export type Flow = { faces: Face[]; sheets: number; capped: boolean }
+/** `src` maps an editor block (its index among the editor's top-level children) to the first face it lands on. */
+export type Flow = { faces: Face[]; sheets: number; capped: boolean; src: Map<number, Slot> }
 
 /** Most sheets Parchi lays out (keeps a pasted book from freezing the phone). */
 export const MAX_SHEETS = 120
@@ -31,6 +32,12 @@ export function typeVars(s: Settings): Record<string, string> {
 const BULLETS = ['•', '◦', '▪', '–']
 
 function makeEl(b: Block): HTMLElement {
+  const el = makeEl0(b)
+  if (b.src != null) el.dataset.src = String(b.src)
+  return el
+}
+
+function makeEl0(b: Block): HTMLElement {
   let el: HTMLElement
   if (b.kind === 'hr') { el = document.createElement('hr'); return el }
   if (b.kind === 'li') {
@@ -73,8 +80,8 @@ function piece(el: HTMLElement, from: [Node, number] | null, to: [Node, number] 
   return out
 }
 
-export function flow(blocks: Block[], s: Settings, geo: Geo, host: HTMLElement): Flow {
-  const n = geo.cells.length
+/** `n` is the number of chits on a sheet. */
+export function flow(blocks: Block[], s: Settings, geo: Geo, n: number, host: HTMLElement): Flow {
   const per = perSheet(s, n)
   const limit = MAX_SHEETS * per
   const ihPx = (geo.ih / 25.4) * 96
@@ -100,9 +107,15 @@ export function flow(blocks: Block[], s: Settings, geo: Geo, host: HTMLElement):
     for (let x = tw.nextNode(); x; x = tw.nextNode()) if (!x.parentElement?.classList.contains('pc-m')) t += ` ${x.nodeValue}`
     return wordCount(t)
   }
+  const src = new Map<number, Slot>()
   const close = () => {
     if (used()) {
       const sl = slotAt(k, s, n)
+      host.querySelectorAll<HTMLElement>(':scope > [data-src]').forEach((e) => {
+        const i = Number(e.dataset.src)
+        if (!src.has(i)) src.set(i, sl)
+        e.removeAttribute('data-src')
+      })
       faces.push({ ...sl, html: host.innerHTML, fill: Math.min(1.5, height() / ihPx), over, words: words() })
     }
     host.innerHTML = ''
@@ -195,5 +208,5 @@ export function flow(blocks: Block[], s: Settings, geo: Geo, host: HTMLElement):
   close()
   host.innerHTML = ''
   const sheets = faces.length ? Math.max(...faces.map((f) => f.sheet)) + 1 : 0
-  return { faces, sheets, capped }
+  return { faces, sheets, capped, src }
 }
